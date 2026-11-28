@@ -197,7 +197,7 @@ fn lint(
   let project_rules =
     list.filter_map(running, fn(lint_rule) {
       case rule.check(lint_rule) {
-        ProjectCheck(run:) -> Ok(#(lint_rule, run))
+        ProjectCheck(run:, ..) -> Ok(#(lint_rule, run))
         ModuleCheck(..) -> Error(Nil)
       }
     })

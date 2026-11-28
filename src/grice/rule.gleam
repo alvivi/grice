@@ -149,18 +149,20 @@ pub opaque type Rule {
     title: String,
     severity: Severity,
     typed: Bool,
-    whole_project: Bool,
     check: Check,
   )
 }
 
 /// What running a rule does: a module rule's reports on one module, or a
-/// project rule's reports on every linted module, each keyed by module
+/// project rule's reports on the modules it `sees`, each keyed by module
 /// name.
 @internal
 pub type Check {
   ModuleCheck(run: fn(ModuleFacts(Syntax)) -> List(Report))
-  ProjectCheck(run: fn(List(ModuleFacts(Syntax))) -> List(#(String, Report)))
+  ProjectCheck(
+    run: fn(List(ModuleFacts(Syntax))) -> List(#(String, Report)),
+    sees: ProjectForm,
+  )
 }
 
 /// Set the severity of the rule's diagnostics, which is `Warning` unless
@@ -195,7 +197,10 @@ pub fn is_typed(rule: Rule) -> Bool {
 /// itself checks its rules with this to choose between
 /// `grice.load_project` and `grice.load_whole_project`.
 pub fn is_whole_project(rule: Rule) -> Bool {
-  rule.whole_project
+  case rule.check {
+    ProjectCheck(sees: SeesWholeProject, ..) -> True
+    ProjectCheck(sees: SeesLintSet, ..) | ModuleCheck(..) -> False
+  }
 }
 
 /// What running the rule does.
@@ -236,11 +241,11 @@ fn is_word(word: String, rest allowed: String) -> Bool {
 // Schemas
 //
 // A rule of either kind starts as a schema: its code and title, whether it
-// needs types and, for a project rule, whether it sees the whole project.
-// The phantom `form` keeps module and project schemas apart, and the
-// phantom `kind` is the kind of facts the rule will get. `typed` takes a
-// `Syntax` schema, so it can't be applied twice, and the context or summary
-// comes after it.
+// needs types and its form. The form keeps module and project schemas
+// apart, and a project rule's says whether it sees the whole project, so
+// only a project rule can. The phantom `kind` is the kind of facts the
+// rule will get. `typed` takes a `Syntax` schema, so it can't be applied
+// twice, and the context or summary comes after it.
 
 /// A rule that has a code and a title, but nothing to run yet. `form` is
 /// `ModuleForm` for a module rule, which takes its context with
@@ -248,21 +253,29 @@ fn is_word(word: String, rest allowed: String) -> Bool {
 /// summary with `per_module`. `kind` is the kind of facts the rule gets:
 /// `Syntax`, or `Typed` once `typed` has been applied.
 pub opaque type Schema(form, kind) {
-  Schema(code: String, title: String, typed: Bool, whole_project: Bool)
+  Schema(code: String, title: String, typed: Bool, form: form)
 }
 
 /// The form of a module rule's schema, made by `module`.
-pub type ModuleForm
+pub opaque type ModuleForm {
+  ModuleForm
+}
 
-/// The form of a project rule's schema, made by `project`.
-pub type ProjectForm
+/// The form of a project rule's schema, made by `project`, which says what
+/// the rule sees.
+pub opaque type ProjectForm {
+  /// The lint set's modules.
+  SeesLintSet
+  /// Every module of the project, as `whole_project` asks.
+  SeesWholeProject
+}
 
 /// Give the rule `Typed` facts, which answer what girard found about each
 /// module, as well as everything `Syntax` facts hold. Apply it right after
 /// `module` or `project`.
 pub fn typed(schema: Schema(form, Syntax)) -> Schema(form, Typed) {
-  let Schema(code:, title:, whole_project:, ..) = schema
-  Schema(code:, title:, typed: True, whole_project:)
+  let Schema(code:, title:, form:, ..) = schema
+  Schema(code:, title:, typed: True, form:)
 }
 
 /// Give the project rule every module of the project under `src/`, `test/`
@@ -286,21 +299,14 @@ pub fn typed(schema: Schema(form, Syntax)) -> Schema(form, Typed) {
 pub fn whole_project(
   schema: Schema(ProjectForm, kind),
 ) -> Schema(ProjectForm, kind) {
-  Schema(..schema, whole_project: True)
+  Schema(..schema, form: SeesWholeProject)
 }
 
 // The rule a schema becomes once it has something to run, reporting
 // warnings until `with_severity` says otherwise.
 fn from_schema(schema: Schema(form, kind), check: Check) -> Rule {
-  let Schema(code:, title:, typed:, whole_project:) = schema
-  Rule(
-    code:,
-    title:,
-    severity: diagnostic.Warning,
-    typed:,
-    whole_project:,
-    check:,
-  )
+  let Schema(code:, title:, typed:, ..) = schema
+  Rule(code:, title:, severity: diagnostic.Warning, typed:, check:)
 }
 
 // Module rules
@@ -332,7 +338,7 @@ type Walk(context, kind) {
 
 /// Start a module rule with its code and title.
 pub fn module(code: String, title title: String) -> Schema(ModuleForm, Syntax) {
-  Schema(code:, title:, typed: False, whole_project: False)
+  Schema(code:, title:, typed: False, form: ModuleForm)
 }
 
 /// Give a module rule the context its hooks thread through a module, and
@@ -522,7 +528,7 @@ pub fn project(
   code: String,
   title title: String,
 ) -> Schema(ProjectForm, Syntax) {
-  Schema(code:, title:, typed: False, whole_project: False)
+  Schema(code:, title:, typed: False, form: SeesLintSet)
 }
 
 /// Summarise each linted module, or with `whole_project` each module of the
@@ -556,7 +562,7 @@ pub fn final(
     })
     |> evaluate
   }
-  from_schema(schema, ProjectCheck(run))
+  from_schema(schema, ProjectCheck(run:, sees: schema.form))
 }
 
 // Reports
