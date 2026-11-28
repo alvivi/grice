@@ -163,7 +163,7 @@ pub fn order(
 ) -> List(#(String, glance.Module)) {
   let #(_entered, ordered) =
     list.fold(modules, #(set.new(), []), fn(state, name) {
-      walk(project.modules, name, state)
+      walk(project.modules, project.config.target, name, state)
     })
   list.reverse(ordered)
 }
@@ -174,18 +174,19 @@ pub fn order(
 // rejects. `ordered` is newest first.
 fn walk(
   modules: Dict(String, loader.Module),
+  target: config.Target,
   name: String,
   state: #(Set(String), List(#(String, glance.Module))),
 ) -> #(Set(String), List(#(String, glance.Module))) {
   let #(entered, ordered) = state
   use <- bool.guard(when: set.contains(entered, name), return: state)
   case dict.get(modules, name) {
-    Ok(loader.Module(parsed: Ok(syntax), imports:, ..)) -> {
+    Ok(loader.Module(parsed: Ok(syntax), ..)) -> {
       let #(entered, ordered) =
         list.fold(
-          imports,
+          loader.imports(syntax, target),
           #(set.insert(entered, name), ordered),
-          fn(state, import_name) { walk(modules, import_name, state) },
+          fn(state, import_name) { walk(modules, target, import_name, state) },
         )
       #(entered, [#(name, syntax), ..ordered])
     }

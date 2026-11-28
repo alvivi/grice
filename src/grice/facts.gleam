@@ -191,7 +191,7 @@ pub fn new(
     path: module.path,
     source: module.source,
     module: view,
-    imports: module.imports,
+    imports: loader.imports(syntax, target),
     comments: read_comments(module.source, dropped),
     // The configuration can't use the public type, as this module imports
     // it.
