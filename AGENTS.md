@@ -17,15 +17,14 @@ What sets it apart from a syntactic linter is that rules can ask
 expression and for which definition any name or field access resolved to, and
 that its diagnostics follow the Gleam compiler's layout.
 
-**Status:** 0.3.0, which adds the simplify pack, and the library pack since.
-grice won't be on Hex until 1.0, so each 0.x release is a tag on GitHub
-only. Everything the table below marks **Exists** has landed, with the
-corpus gate over the core packages, the benchmark and the JavaScript
-target. The default rule set has four built-in rules, the opt-in simplify
-pack five and the opt-in library pack two, all under the `grice_rules/`
-prefix.
-The type predicates (`grice/types`) and the diagnostic builders are still to
-come.
+**Status:** 0.4.0, which adds the library pack and project rules that see
+the whole project. grice won't be on Hex until 1.0, so each 0.x release is a
+tag on GitHub only. Everything the table below marks **Exists** has landed,
+with the corpus gate over the core packages, the benchmark and the
+JavaScript target. The default rule set has four built-in rules, the opt-in
+simplify pack five and the opt-in library pack two, all under the
+`grice_rules/` prefix. The type predicates (`grice/types`) and the
+diagnostic builders are still to come.
 
 ## Build and Test
 

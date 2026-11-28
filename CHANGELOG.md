@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-11-28
 
 ### Added
 
@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   add the pack in an entry module of your own with
   `grice.run(list.append(rules.default(), rules.library()))`. Its rules
   report only on the modules under `src/`, with a warning.
-  [Built-in rules](https://github.com/alvivi/grice/blob/main/docs/RULES.md)
+  [Built-in rules](https://github.com/alvivi/grice/blob/v0.4.0/docs/RULES.md)
   describes it:
   - `grice_rules/internal-type-in-public-api`: a public function, constant
     or constructor whose signature, as written, names an internal type of
@@ -46,19 +46,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `rule.whole_project` is given every module of the project under `src/`,
   `test/` and `dev/`, linted or not, so it can ask, for example, whether a
   test uses a function. `facts.is_linted` tells which modules are linted,
-  and the rule's reports on the others are dropped. grice reads the rest of
-  the project, and its foreign sources (the compiler's native files there,
-  `.erl`, `.hrl`, `.ex`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`,
-  `.cts` and `.tsx`), only when such a rule runs, so every other run reads what it read before. When a module of the
-  project can't be read or doesn't parse, or a foreign source can't be
-  read, those rules don't run, their suppressions aren't reported as
-  unused, and a `grice/incomplete-project` note lists the files; the
-  coverage gets an `IncompleteProject` gap, `incomplete-project` in the
-  JSON document, which fails the run only with `--strict`. It's a new kind
-  of gap within version 1 of the JSON schema, so a decoder should take a
-  kind it doesn't know for a gap. With `rule.typed`, such a rule gets types
-  for every module, and girard's gaps in each are coverage gaps. The
-  library API loads a project for one with `grice.load_whole_project`, and
+  and the rule's reports on the others are dropped. grice reads the rest
+  of the project, and its foreign sources (the compiler's native files
+  there, `.erl`, `.hrl`, `.ex`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`,
+  `.mts`, `.cts` and `.tsx`), only when such a rule runs, so every other
+  run reads what it read before. When a module of the project can't be
+  read or doesn't parse, or a foreign source can't be read, those rules
+  don't run, their suppressions aren't reported as unused, and a
+  `grice/incomplete-project` note lists the files; the coverage gets an
+  `IncompleteProject` gap, `incomplete-project` in the JSON document,
+  which fails the run only with `--strict`. It's a new kind of gap within
+  version 1 of the JSON schema, so a decoder should take a kind it doesn't
+  know for a gap. With `rule.typed`, such a rule gets types for every
+  module, and girard's gaps in each are coverage gaps. The library API
+  loads a project for one with `grice.load_whole_project`, and
   `grice.lint` refuses to run one on a project loaded with
   `grice.load_project`, with a `grice/invalid-rule` error;
   `rule.is_whole_project` tells a tool which to call. The command line and
@@ -77,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `application_start_module` names the module whose `start` function the
   Erlang runtime calls, which needlessly-public-function leaves alone, and
   grice reads it as the compiler does, without checking it
-  ([Configuration](https://github.com/alvivi/grice/blob/main/docs/CONFIGURATION.md#application_start_module)).
+  ([Configuration](https://github.com/alvivi/grice/blob/v0.4.0/docs/CONFIGURATION.md#application_start_module)).
   A value that isn't a string, an `[erlang]` that isn't a table, or a key
   of `[erlang]` written with a `\`, which grice's TOML reader can't decode,
   stops the run with a `grice/invalid-config` error, even with the default
@@ -89,7 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for `x/**`, `x` and `*/x` for `**/x`, `a/b` and `a/*/b` for `a/**/b`, and
   `a/x` and `a/y` for `a/{x,y}`, which the compiler reads the same way on
   the module names each can match; otherwise list the internal modules by
-  name. [Configuration](https://github.com/alvivi/grice/blob/main/docs/CONFIGURATION.md)
+  name. [Configuration](https://github.com/alvivi/grice/blob/v0.4.0/docs/CONFIGURATION.md)
   says how.
 
 ## [0.3.0] - 2026-11-27
@@ -180,6 +181,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and suppression comments, JSON output, a testing kit for rules, and both
   targets, Erlang and JavaScript on Node.
 
+[0.4.0]: https://github.com/alvivi/grice/releases/tag/v0.4.0
 [0.3.0]: https://github.com/alvivi/grice/releases/tag/v0.3.0
 [0.2.0]: https://github.com/alvivi/grice/releases/tag/v0.2.0
 [0.1.0]: https://github.com/alvivi/grice/releases/tag/v0.1.0
