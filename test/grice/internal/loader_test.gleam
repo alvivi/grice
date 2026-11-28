@@ -387,7 +387,6 @@ pub fn load_keeps_the_parse_error_of_an_excluded_module_test() {
   assert project.diagnostics == []
   let assert Ok(broken) = dict.get(project.modules, "app/broken")
   assert broken.parsed == Error(loader.Unexpected(glance.UnexpectedEndOfInput))
-  assert broken.imports == []
 }
 
 // On JavaScript, glance runs out of stack on a module of a few thousand
@@ -443,7 +442,6 @@ pub fn parse_error_falls_back_to_an_empty_span_test() {
           glexer.Position(position),
         )),
       ),
-      imports: [],
     )
   }
   assert primary_span(module(4)) == diagnostic.Span(4, 4)
@@ -821,7 +819,7 @@ pub fn load_project_loads_the_main_project_test() {
   assert loaded(project) == ["app", "app/generated/schema"]
   let assert Ok(module) = dict.get(project.modules, "app")
   assert module.path == "src/app.gleam"
-  assert module.imports == ["app/generated/schema", "localdep"]
+  assert imports(project, "app") == ["app/generated/schema", "localdep"]
   assert project.dependencies
     == dict.from_list([#("localdep", localdep_source)])
   assert project.missing_dependencies
@@ -1095,8 +1093,9 @@ fn loaded(project: Project) -> List(String) {
 }
 
 fn imports(project: Project, name: String) -> List(String) {
-  let assert Ok(module) = dict.get(project.modules, name)
-  module.imports
+  let assert Ok(Module(parsed: Ok(syntax), ..)) =
+    dict.get(project.modules, name)
+  loader.imports(syntax, project.config.target)
 }
 
 // The titles of the configuration problems a load failed with.

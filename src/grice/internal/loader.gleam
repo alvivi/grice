@@ -121,12 +121,8 @@ pub type Module {
     source: LineIndex,
     /// The syntax tree, or why glance couldn't parse the source. A module
     /// outside the lint set that doesn't parse keeps its error here, with no
-    /// diagnostic.
+    /// diagnostic. `imports` reads what the tree imports.
     parsed: Result(glance.Module, ParseError),
-    /// Every module it imports for the configured target, project and
-    /// dependency modules alike, in source order. Empty when it doesn't
-    /// parse.
-    imports: List(String),
   )
 }
 
@@ -201,7 +197,7 @@ pub fn load(
     |> type_names.internal_types(internal_modules)
   let #(modules, scope) = case requested {
     LoadLintSet -> #(modules, LintSet)
-    LoadWholeProject -> load_rest(modules, table, paths, read, config.target)
+    LoadWholeProject -> load_rest(modules, table, paths, read)
   }
   let lint_set = list.map(lint_set, fn(entry) { entry.0 })
   let diagnostics =
@@ -453,6 +449,14 @@ pub fn for_target(
   )
 }
 
+/// Every module the syntax tree `module` imports for `target`, project and
+/// dependency modules alike, in source order: the imports of its
+/// `for_target` view.
+pub fn imports(module: glance.Module, target: config.Target) -> List(String) {
+  on_target(module.imports, target)
+  |> list.map(fn(definition) { definition.definition.module })
+}
+
 /// The module with the definitions of every target, each list in source
 /// order: `for_target` with nothing left out.
 pub fn for_every_target(module: glance.Module) -> glance.Module {
@@ -494,9 +498,15 @@ fn load_modules(
       use source <- result.try(
         read_source(read, path) |> result.map_error(CannotRead(path, _)),
       )
-      let module = parse_module(name, path, source, target)
+      let module = parse_module(name, path, source)
+      // A module that doesn't parse has no imports to follow. Its error is
+      // kept in `parsed`.
+      let imports = case module.parsed {
+        Ok(syntax) -> imports(syntax, target)
+        Error(_) -> []
+      }
       let imported =
-        list.filter_map(module.imports, fn(import_name) {
+        list.filter_map(imports, fn(import_name) {
           dict.get(table, import_name)
           |> result.map(fn(import_path) { #(import_name, import_path) })
         })
@@ -524,23 +534,10 @@ fn read_source(
 
 // The tree is corrected before anything reads it, so the target view,
 // girard, the rules and the suppressions all see the same spans.
-fn parse_module(
-  name: String,
-  path: String,
-  source: String,
-  target: config.Target,
-) -> Module {
+fn parse_module(name: String, path: String, source: String) -> Module {
   let index = line_index.new(source)
   let parsed = parse(source, line_index.units(index))
-  let imports = case parsed {
-    Ok(syntax) ->
-      on_target(syntax.imports, target)
-      |> list.map(fn(definition) { definition.definition.module })
-    // A module that doesn't parse has no imports to follow. Its error is
-    // kept in `parsed`.
-    Error(_) -> []
-  }
-  Module(name:, path:, source: index, parsed:, imports:)
+  Module(name:, path:, source: index, parsed:)
 }
 
 // The syntax tree of `source`, corrected where glance's offsets count
@@ -643,7 +640,6 @@ fn load_rest(
   table: Dict(String, String),
   paths: List(String),
   read: fn(String) -> Result(BitArray, String),
-  target: config.Target,
 ) -> #(Dict(String, Module), Scope) {
   let #(loaded, unread_modules) =
     dict.to_list(table)
@@ -652,9 +648,7 @@ fn load_rest(
     |> list.map(fn(entry) {
       let #(name, path) = entry
       read_source(read, path)
-      |> result.map(fn(source) {
-        #(name, parse_module(name, path, source, target))
-      })
+      |> result.map(fn(source) { #(name, parse_module(name, path, source)) })
       |> result.map_error(pair.new(path, _))
     })
     |> result.partition
