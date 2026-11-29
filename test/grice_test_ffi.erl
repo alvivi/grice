@@ -1,11 +1,12 @@
 %% What the tests need from Erlang that Gleam can't express: reading a
 %% panic's message, a counter, running a program, work done once per
-%% runtime and the runtime's name, and for the Erlang-only tests, catching
-%% an exception, process identity, timing and the mailbox.
+%% runtime, the runtime's name and, for the benchmark, its peak memory, and
+%% for the Erlang-only tests, catching an exception, process identity,
+%% timing and the mailbox.
 -module(grice_test_ffi).
 
 -export([panic_message/1, new_counter/0, increment/1, count/1, run_gleam/3,
-         once/2, is_erlang/0, runtime/0, rescue/1, class/1, raise_sentinel/1, sentinel/1,
+         once/2, is_erlang/0, runtime/0, peak_memory/0, rescue/1, class/1, raise_sentinel/1, sentinel/1,
          self_pid/0, schedulers_online/0, sleep/1, kill_self/0, block/0,
          worker_exit_killed/0, take_mailbox/0, send_self/1,
          monitor_exit_after/1, caller_death/1]).
@@ -80,6 +81,23 @@ is_erlang() ->
 runtime() ->
     Release = list_to_binary(erlang:system_info(otp_release)),
     <<"OTP ", Release/binary>>.
+
+%% `{ok, Bytes}', as `support.peak_memory' describes it. Each instance's
+%% multiblock and single-block carriers report their blocks' sizes as
+%% `{size, Now, Peak, Ever}', `Peak' the most since the previous read,
+%% which starts the next window. `allocator_sizes' is the part of the
+%% allocator's information that holds them.
+peak_memory() ->
+    {ok, lists:sum([Peak || Allocator <- erlang:system_info(alloc_util_allocators),
+                            Instances <- [erlang:system_info({allocator_sizes, Allocator})],
+                            is_list(Instances),
+                            {instance, _, Info} <- Instances,
+                            {Carriers, Properties} <- Info,
+                            Carriers =:= mbcs orelse Carriers =:= sbcs,
+                            {blocks, Blocks} <- Properties,
+                            is_list(Blocks),
+                            {_Kind, Sizes} <- Blocks,
+                            {size, _Now, Peak, _Ever} <- Sizes])}.
 
 %% Erlang only
 %%

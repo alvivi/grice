@@ -31,10 +31,22 @@
 //// paste when a budget moves on purpose.
 ////
 //// Only Erlang counts reductions, so the budgets apply on Erlang only, and
-//// on JavaScript the benchmark reports milliseconds and exits 1 only when a
-//// pass fails its check. Whether budgets apply is decided by the runtime,
+//// on JavaScript the benchmark reports milliseconds and checks no budget.
+//// Whether budgets apply is decided by the runtime,
 //// not by whether a sample has reductions: on Erlang, a phase without them
 //// fails the run, so a lost count can't turn the budgets off.
+////
+//// On Erlang, each pass also records its peak memory, as
+//// `support.peak_memory` measures it: the largest of a window over reading
+//// the installed modules and one window per package, each read between
+//// samples so that no phase's time or reductions count the reads. The
+//// table shows the median of the passes' peaks. It's reported, never
+//// checked.
+////
+//// `gleam run -m grice/bench -- --json <path>` also writes every measured
+//// pass to `<path>`, in the shape `grice/bench/results` describes, for
+//// charts. It's written whether or not a budget is exceeded, but not when
+//// a pass fails its check, and a file it can't write exits 1.
 
 import gleam/bool
 import gleam/dict
@@ -44,6 +56,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import grice/bench/results.{type Cost, Cost}
 import grice/corpus
 import grice/coverage.{NotRequested, Requested}
 import grice/facts
@@ -54,6 +67,7 @@ import grice/internal/runner
 import grice/internal/stats.{type Phase, Phase}
 import grice/rule.{type Rule}
 import grice/support
+import simplifile
 
 // Budgets
 //
@@ -92,11 +106,23 @@ const measured_passes = 3
 // Every scenario is measured before anything is printed.
 
 pub fn main() -> Nil {
+  case platform.arguments() {
+    [] -> run(None)
+    ["--json", path] -> run(Some(path))
+    _ -> {
+      io.println_error("Usage: gleam run -m grice/bench [-- --json <path>]")
+      platform.exit(2)
+    }
+  }
+}
+
+// Measure, report and, when `output` is set, write the results there.
+fn run(output: Option(String)) -> Nil {
   corpus.download()
   let packages =
     list.append(corpus.core, corpus.community) |> list.sort(string.compare)
   case list.try_map(scenarios(), measure(_, packages)) {
-    Ok(results) -> report(packages, results)
+    Ok(measured) -> report(packages, measured, output)
     Error(problem) -> {
       io.println_error(problem)
       platform.exit(1)
@@ -117,15 +143,19 @@ type Scenario {
   )
 }
 
-// What one pass over the corpus cost, and how much it covered.
+// What a pass over the corpus has cost so far, its peak memory, and how
+// much it covered.
 type Pass {
-  Pass(load: Phase, lint: Phase, modules: Int, lines: Int)
+  Pass(load: Phase, lint: Phase, peak: Option(Int), modules: Int, lines: Int)
 }
 
-// The medians of a scenario's measured passes: each phase's, and the
-// total milliseconds of a pass, load and lint together.
+// A scenario's measured passes, and their medians.
 type Measured {
-  Measured(scenario: Scenario, load: Phase, lint: Phase, total: Int)
+  Measured(
+    scenario: Scenario,
+    passes: List(results.Pass),
+    medians: results.Medians,
+  )
 }
 
 // The warm-up loads the runtime's code and warms the file system, so the
@@ -141,28 +171,24 @@ fn measure(
     list.repeat(Nil, measured_passes)
     |> list.try_map(fn(_pass) { run_pass(scenario, packages) }),
   )
-  Measured(
-    scenario:,
-    load: median(list.map(passes, fn(pass) { pass.load })),
-    lint: median(list.map(passes, fn(pass) { pass.lint })),
-    total: middle(
-      list.map(passes, fn(pass) {
-        pass.load.milliseconds + pass.lint.milliseconds
-      }),
-    ),
-  )
+  Measured(scenario:, passes:, medians: results.medians(passes))
 }
 
 // Read the corpus's installed modules once, then load and lint each
-// package in name order.
+// package in name order. The peak memory is read before the first sample,
+// which starts its window, and after reading the modules, which starts the
+// first package's.
 fn run_pass(
   scenario: Scenario,
   packages: List(String),
-) -> Result(Pass, String) {
+) -> Result(results.Pass, String) {
+  let _discarded = support.peak_memory()
   let start = platform.sample()
   let installed = corpus.installed()
   let read = stats.phase(start, platform.sample())
-  let empty = Pass(load: read, lint: Phase(0, Some(0)), modules: 0, lines: 0)
+  let peak = option.from_result(support.peak_memory())
+  let empty =
+    Pass(load: read, lint: Phase(0, Some(0)), peak:, modules: 0, lines: 0)
   use pass <- result.try(
     list.try_fold(packages, empty, fn(pass, package) {
       run_package(scenario, installed, pass, package)
@@ -170,7 +196,11 @@ fn run_pass(
   )
   use <- bool.guard(
     when: pass.modules == corpus_modules && pass.lines == corpus_lines,
-    return: Ok(pass),
+    return: Ok(results.Pass(
+      load: cost(pass.load),
+      lint: cost(pass.lint),
+      peak_bytes: pass.peak,
+    )),
   )
   Error(
     "grice bench: a "
@@ -189,6 +219,9 @@ fn run_pass(
 
 // Load and lint one package, adding what each cost to `pass`. The check
 // and the line count come after the last sample, so no phase counts them.
+// The peak memory is read right after it, which ends the package's window
+// and starts the next one's: a window over a whole pass would sum each
+// allocator's peak from a different package, and vary with it.
 fn run_package(
   scenario: Scenario,
   installed: corpus.Installed,
@@ -200,10 +233,15 @@ fn run_package(
   let loaded = platform.sample()
   let linted = corpus.lint(project, scenario.rules)
   let done = platform.sample()
+  let peak = option.from_result(support.peak_memory())
   use Nil <- result.map(check(scenario, package, project, linted))
   Pass(
     load: add(pass.load, stats.phase(before, loaded)),
     lint: add(pass.lint, stats.phase(loaded, done)),
+    peak: case pass.peak, peak {
+      Some(largest), Some(peak) -> Some(int.max(largest, peak))
+      _, _ -> None
+    },
     modules: pass.modules + linted.coverage.modules,
     lines: pass.lines + lines(project),
   )
@@ -265,23 +303,8 @@ fn add(left: Phase, right: Phase) -> Phase {
   )
 }
 
-// The median of each counter, over an odd number of phases. Reductions
-// have a median only when every phase counts them.
-fn median(phases: List(Phase)) -> Phase {
-  Phase(
-    milliseconds: middle(list.map(phases, fn(phase) { phase.milliseconds })),
-    reductions: list.map(phases, fn(phase) { phase.reductions })
-      |> option.all
-      |> option.map(middle),
-  )
-}
-
-fn middle(values: List(Int)) -> Int {
-  let sorted = list.sort(values, int.compare)
-  case list.drop(sorted, list.length(sorted) / 2) {
-    [middle, ..] -> middle
-    [] -> 0
-  }
+fn cost(phase: Phase) -> Cost {
+  Cost(milliseconds: phase.milliseconds, reductions: phase.reductions)
 }
 
 // Scenarios
@@ -382,23 +405,62 @@ fn functions_per_module() -> Rule {
 //
 // What was measured and on what, a row per scenario, and on Erlang the
 // constants this run would set and what's over budget, which makes the
-// exit code 1.
+// exit code 1; and the results file, when one was asked for.
 
-fn report(packages: List(String), results: List(Measured)) -> Nil {
+fn report(
+  packages: List(String),
+  measured: List(Measured),
+  output: Option(String),
+) -> Nil {
+  let recorded =
+    results.Results(
+      target: case support.is_erlang() {
+        True -> "erlang"
+        False -> "javascript"
+      },
+      runtime: support.runtime(),
+      gleam: gleam_version(),
+      // grice's own girard, which gleam installs as its manifest pins it.
+      girard: corpus.version("build/packages/girard"),
+      packages: list.length(packages),
+      modules: corpus_modules,
+      lines: corpus_lines,
+      pins: corpus.pinned(),
+      scenarios: list.map(measured, fn(measured) {
+        results.Scenario(name: measured.scenario.name, passes: measured.passes)
+      }),
+    )
   let #(sections, exit_code) = case support.is_erlang() {
-    True -> check_budgets(results)
+    True -> check_budgets(measured)
     False -> #(
       [
-        table(results, reductions: False),
+        table(measured, counters: False),
         "Budgets are reductions, which only Erlang counts, so none was checked.",
       ],
       0,
     )
   }
-  [header(packages), ..sections]
+  [header(recorded), ..sections]
   |> string.join("\n\n")
   |> io.println
-  platform.exit(exit_code)
+  let written = case output {
+    None -> Ok(Nil)
+    Some(path) ->
+      simplifile.write(to: path, contents: results.to_json(recorded))
+      |> result.map_error(fn(error) {
+        "grice bench: can't write "
+        <> path
+        <> ": "
+        <> simplifile.describe_error(error)
+      })
+  }
+  case written {
+    Ok(Nil) -> platform.exit(exit_code)
+    Error(problem) -> {
+      io.println_error(problem)
+      platform.exit(1)
+    }
+  }
 }
 
 // The table with the reductions, the constants and the verdict, and the
@@ -408,31 +470,31 @@ fn check_budgets(results: List(Measured)) -> #(List(String), Int) {
     [] -> #("Every phase is within its budget.", 0)
     over -> #(string.join(over, "\n"), 1)
   }
-  #([table(results, reductions: True), constants(results), verdict], exit_code)
+  #([table(results, counters: True), constants(results), verdict], exit_code)
 }
 
-fn header(packages: List(String)) -> String {
+fn header(recorded: results.Results) -> String {
   "grice bench: "
-  <> int.to_string(list.length(packages))
+  <> int.to_string(recorded.packages)
   <> " packages, "
-  <> int.to_string(corpus_modules)
+  <> int.to_string(recorded.modules)
   <> " modules, "
-  <> int.to_string(corpus_lines)
+  <> int.to_string(recorded.lines)
   <> " lines; "
-  <> support.runtime()
-  <> ", "
-  <> gleam_version()
+  <> recorded.runtime
+  <> ", gleam "
+  <> recorded.gleam
   <> ", girard "
-  // grice's own girard, which gleam installs as its manifest pins it.
-  <> corpus.version("build/packages/girard")
+  <> recorded.girard
   <> "\nEvery pass analysed the whole corpus: all modules parsed, typed fully in `typed` and `built-in`."
 }
 
 // The scenario's name padded to one width and each number right-aligned,
-// with, when `reductions` is set, a budget's status after its reductions.
-fn table(results: List(Measured), reductions reductions: Bool) -> String {
-  let kred_headers = case reductions {
-    True -> ["load kred", "lint kred"]
+// with, when `counters` is set, the reductions, each followed by its
+// budget's status, and the peak memory.
+fn table(results: List(Measured), counters counters: Bool) -> String {
+  let kred_headers = case counters {
+    True -> ["load kred", "lint kred", "peak MB"]
     False -> []
   }
   let header =
@@ -446,19 +508,20 @@ fn table(results: List(Measured), reductions reductions: Bool) -> String {
     ])
   let rows =
     list.map(results, fn(result) {
-      let kred_cells = case reductions {
+      let kred_cells = case counters {
         True -> [
-          kred(result.load.reductions, load_budget_of(result.scenario)),
-          kred(result.lint.reductions, result.scenario.lint_budget),
+          kred(result.medians.load.reductions, load_budget_of(result.scenario)),
+          kred(result.medians.lint.reductions, result.scenario.lint_budget),
+          megabytes(result.medians.peak),
         ]
         False -> []
       }
       row(result.scenario.name, [
-        int.to_string(result.load.milliseconds),
-        int.to_string(result.lint.milliseconds),
-        int.to_string(result.total),
-        int.to_string(corpus_modules * 1000 / result.total),
-        int.to_string(corpus_lines * 1000 / result.total),
+        int.to_string(result.medians.load.milliseconds),
+        int.to_string(result.medians.lint.milliseconds),
+        int.to_string(result.medians.total),
+        int.to_string(corpus_modules * 1000 / result.medians.total),
+        int.to_string(corpus_lines * 1000 / result.medians.total),
         ..kred_cells
       ])
     })
@@ -480,6 +543,14 @@ fn kred(reductions: Option(Int), budget: Int) -> String {
   }
 }
 
+// Millions of bytes.
+fn megabytes(bytes: Option(Int)) -> String {
+  case bytes {
+    Some(bytes) -> int.to_string(bytes / 1_000_000)
+    None -> "none"
+  }
+}
+
 // The load budget for a scenario, by how much of each package its rules
 // need loaded.
 fn load_budget_of(scenario: Scenario) -> Int {
@@ -493,8 +564,8 @@ fn load_budget_of(scenario: Scenario) -> Int {
 // counted none.
 fn over_budget(result: Measured) -> List(String) {
   [
-    #("load", result.load.reductions, load_budget_of(result.scenario)),
-    #("lint", result.lint.reductions, result.scenario.lint_budget),
+    #("load", result.medians.load.reductions, load_budget_of(result.scenario)),
+    #("lint", result.medians.lint.reductions, result.scenario.lint_budget),
   ]
   |> list.filter_map(fn(phase) {
     let #(name, reductions, budget) = phase
@@ -524,19 +595,19 @@ fn over_budget(result: Measured) -> List(String) {
 // The constants as Gleam source, from this run's medians and the totals.
 // A phase that counted no reductions, which fails the run, counts as 0.
 fn constants(results: List(Measured)) -> String {
-  let counted = fn(phase: Phase) { option.unwrap(phase.reductions, 0) }
+  let counted = fn(phase: Cost) { option.unwrap(phase.reductions, 0) }
   let load = fn(scope) {
     results
     |> list.filter(fn(result) { runner.scope(result.scenario.rules) == scope })
     |> list.fold(0, fn(largest, result) {
-      int.max(largest, counted(result.load))
+      int.max(largest, counted(result.medians.load))
     })
   }
   let lint =
     list.map(results, fn(result) {
       #(
         string.replace(result.scenario.name, "-", "_") <> "_lint_budget",
-        budget(counted(result.lint)),
+        budget(counted(result.medians.lint)),
       )
     })
   [
@@ -571,10 +642,10 @@ fn underscored(value: Int) -> String {
   |> string.join("_")
 }
 
-// What `gleam --version` prints, such as `gleam 1.19.2`.
+// The version `gleam --version` prints, such as `1.19.2`.
 fn gleam_version() -> String {
   let assert Ok(#(0, stdout, _stderr)) =
     support.run_gleam(".", ["--version"], support.stderr_file("bench-stderr"))
     as "can't run gleam --version"
-  string.trim(stdout)
+  stdout |> string.trim |> string.replace("gleam ", "")
 }

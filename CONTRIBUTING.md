@@ -189,8 +189,8 @@ any budget is compared if it didn't, since a pass over less code would fit
 any budget.
 
 The budgets are reductions, the runtime's count of work done, which
-barely move between runs and machines; milliseconds are printed but
-never checked. There's a budget for loading the lint set, one for
+barely move between runs and machines; milliseconds are printed, but no
+budget checks them. There's a budget for loading the lint set, one for
 loading the whole project, which the scenarios whose rules see it use,
 and one for each scenario's linting, each set to a measurement plus 10%,
 as constants in
@@ -200,10 +200,25 @@ corpus, or that makes grice faster or slower on purpose. The benchmark
 prints the constants its run would set, ready to paste. CI runs it on
 the pinned pair only.
 
+Reductions don't count everything that takes time: collecting garbage,
+for one, or work done inside the runtime's own functions. On Erlang the
+benchmark also prints each scenario's peak memory, the median of its
+passes' peaks. Each is a sum over the runtime's memory allocators that
+`support.peak_memory` in
+[`test/grice/support.gleam`](test/grice/support.gleam) describes, which
+isn't what the process takes from the system but compares runs on one
+setup. It's reported, never checked.
+
 `gleam run --target javascript -m grice/bench` runs the same scenarios
-and checks on Node. JavaScript counts no reductions, so it prints
-milliseconds only, checks no budget, and fails only when a pass didn't
-analyse the whole corpus. CI doesn't run it.
+and checks on Node. JavaScript counts no reductions and its memory isn't
+measured, so it prints milliseconds only, checks no budget, and fails
+when a pass didn't analyse the whole corpus. CI doesn't run it.
+
+`gleam run -m grice/bench -- --json <path>` also writes every measured
+pass of every scenario, with the medians, to `<path>`, in the shape
+[`test/grice/bench/results.gleam`](test/grice/bench/results.gleam)
+describes, for charts. Put it under `build/`, which git ignores. A file
+that can't be written fails the run.
 
 To bump a package, change its version in `test/corpus/gleam.toml` and run
 `gleam test`. The download resolves the corpus again and fails, saying

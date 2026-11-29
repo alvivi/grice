@@ -781,6 +781,19 @@ pub fn is_erlang() -> Bool {
 @external(javascript, "../grice_test_ffi.mjs", "runtime")
 pub fn runtime() -> String
 
+/// On Erlang, a peak of the memory in use since the previous call, which
+/// starts the next span: for each instance of the runtime's memory
+/// allocators, the most bytes its blocks held, summed. Instances needn't
+/// peak together, so the sum can exceed what they held at any one moment,
+/// and it leaves out pooled carriers' blocks, carriers' unused space and
+/// memory outside these allocators, so it isn't what the process takes
+/// from the system. It compares runs on one setup. `Error` on JavaScript,
+/// which doesn't measure it.
+@external(erlang, "grice_test_ffi", "peak_memory")
+pub fn peak_memory() -> Result(Int, Nil) {
+  Error(Nil)
+}
+
 // Running gleam
 //
 // The `gleam` on `PATH`, run as a program, and work done once per runtime,
