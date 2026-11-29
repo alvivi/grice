@@ -99,6 +99,24 @@ pub fn download() -> Nil {
     }
 }
 
+/// Every package the corpus pins, its own dependencies included, as
+/// `name@version` in the pinned manifest's order: the corpus a benchmark
+/// run measured, beyond its totals.
+pub fn pinned() -> List(String) {
+  let path = pins <> "/manifest.toml"
+  let assert Ok(toml) = tom.parse(read(path)) as { path <> " isn't valid TOML" }
+  let assert Ok(packages) = tom.get_array(toml, ["packages"])
+    as { path <> " has no packages" }
+  use package <- list.map(packages)
+  let assert Ok(fields) = tom.as_table(package)
+    as { path <> " has a package that isn't a table" }
+  let assert Ok(name) = tom.get_string(fields, ["name"])
+    as { path <> " has a package with no name" }
+  let assert Ok(version) = tom.get_string(fields, ["version"])
+    as { path <> " has a package with no version" }
+  name <> "@" <> version
+}
+
 /// The directory a downloaded package is in.
 pub fn directory(package: String) -> String {
   root <> "/build/packages/" <> package
