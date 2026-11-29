@@ -74,9 +74,95 @@ jobs:
         if: matrix.name == 'pinned'
         run: gleam run -m birdie stale check
 
-      # The benchmark's budgets are for the pinned pair, so only its job
-      # runs it, over the corpus the tests downloaded. It fails when a pass
-      # didn't analyse the whole corpus or a phase is over its budget.
+  # The benchmark, on the pinned pair, on each target. A run fails when a
+  # pass didn't analyse the whole corpus or, on Erlang, a phase is over its
+  # budget in reductions. On a push it measures the commit once. On a pull
+  # request it also measures the base, alternating base, head, head, base
+  # on this one runner, since milliseconds differ by up to about 1.8x
+  # between runners, and compares them, which also fails the job when a
+  # scenario's total milliseconds are over the limit in
+  # `grice/bench/compare`. Every run's results are kept as the
+  # `bench-<target>` artifact.
+  bench:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [erlang, javascript]
+
+    name: bench (${{ matrix.target }})
+
+    env:
+      TARGET: ${{ matrix.target }}
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # A pull request is tested as a merge commit, whose first parent
+          # is the base it's compared with.
+          fetch-depth: 2
+
+      - uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - uses: actions/setup-node@v5
+        if: matrix.target == 'javascript'
+        with:
+          node-version: 24
+
+      - name: Download dependencies
+        run: gleam deps download
+
+      # The base is built with the head's tools, so the comparison measures
+      # the change to the code. A head run that fails its checks fails the
+      # job once every run is done. A base that can't be checked out, or
+      # whose run fails its checks, leaves its results missing, and the
+      # comparison says so, as it does for a base from before `--json`,
+      # which ignores it. A run over a budget still writes its results.
       - name: Benchmark
-        if: matrix.name == 'pinned'
-        run: gleam run -m grice/bench
+        run: |
+          mkdir -p build/bench
+          status=0
+          measure() {
+            (cd "$1" && gleam run --target "$TARGET" -m grice/bench -- \
+              --json "$GITHUB_WORKSPACE/build/bench/$2.json")
+          }
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base="$RUNNER_TEMP/base"
+            if git worktree add "$base" HEAD^1 && (cd "$base" && gleam deps download); then
+              measure "$base" base-1 || echo "::warning::The base's first run failed."
+            else
+              echo "::warning::The base couldn't be checked out, so it isn't measured."
+              base=""
+            fi
+            measure . head-1 || status=1
+            measure . head-2 || status=1
+            if [ -n "$base" ]; then
+              measure "$base" base-2 || echo "::warning::The base's second run failed."
+            fi
+          else
+            measure . head-1 || status=1
+          fi
+          exit $status
+
+      # `shell: bash` adds pipefail, so the step keeps the comparison's
+      # exit code.
+      - name: Compare with the base
+        if: github.event_name == 'pull_request' && !cancelled()
+        shell: bash
+        run: |
+          mkdir -p build/bench
+          gleam run --target "$TARGET" -m grice/bench/compare -- \
+            --base build/bench/base-1.json --base build/bench/base-2.json \
+            --head build/bench/head-1.json --head build/bench/head-2.json |
+            tee build/bench/compare.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.target }}
+          path: build/bench/
