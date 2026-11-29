@@ -49,8 +49,9 @@ Each built-in rule is tested on its samples, ordinary modules in
 `--warnings-as-errors`, which shows the compiler is silent on the code the
 rule flags. The corpus gate runs the built-in rules over the packages
 pinned in `test/corpus/`, and the benchmark checks grice's speed over them
-against budgets; CONTRIBUTING.md says how to bump either, and how to add a
-built-in rule.
+against budgets; on a pull request, CI also compares the benchmark with
+the base's on one runner. CONTRIBUTING.md says how to bump either, and how
+to add a built-in rule.
 
 ## Architecture
 

@@ -135,7 +135,8 @@ and a rule about what a package published to Hex offers its users goes in
   A pack rule's finding there may also be correct, which the reason says,
   with the pack being opt-in.
 - **The benchmark's `built-in` budget,** measured again, since the rule
-  adds to what the built-in rules cost (see below).
+  adds to what the built-in rules cost (see below). If its pull request's
+  comparison with the base fails, say why the cost is worth it.
 - **Its section in [`docs/RULES.md`](docs/RULES.md):** its code, what it
   flags, why, with its source linked, a flagged and a fixed example, what
   it leaves alone, and how to suppress it; and a line in the table there
@@ -197,8 +198,7 @@ as constants in
 `bench.gleam` with the OTP, Gleam and girard versions they were measured
 on. Move them in the same change that bumps any of those versions or the
 corpus, or that makes grice faster or slower on purpose. The benchmark
-prints the constants its run would set, ready to paste. CI runs it on
-the pinned pair only.
+prints the constants its run would set, ready to paste.
 
 Reductions don't count everything that takes time: collecting garbage,
 for one, or work done inside the runtime's own functions. On Erlang the
@@ -212,13 +212,44 @@ setup. It's reported, never checked.
 `gleam run --target javascript -m grice/bench` runs the same scenarios
 and checks on Node. JavaScript counts no reductions and its memory isn't
 measured, so it prints milliseconds only, checks no budget, and fails
-when a pass didn't analyse the whole corpus. CI doesn't run it.
+when a pass didn't analyse the whole corpus.
 
 `gleam run -m grice/bench -- --json <path>` also writes every measured
 pass of every scenario, with the medians, to `<path>`, in the shape
 [`test/grice/bench/results.gleam`](test/grice/bench/results.gleam)
-describes, for charts. Put it under `build/`, which git ignores. A file
-that can't be written fails the run.
+describes, for charts and for the comparison below. Put it under
+`build/`, which git ignores. A file that can't be written fails the run.
+
+CI runs the benchmark in the `bench` job, on the pinned pair, on both
+targets. On a push to `main` it measures the commit once. On a pull
+request it measures the base and the head on one runner, alternating
+base, head, head, base, since the same code's milliseconds differ by up
+to about 1.8 times between runners, and then
+[`grice/bench/compare`](test/grice/bench/compare.gleam) compares the
+pooled passes of each side. Its table, in the job's summary, shows each
+scenario's milliseconds, and on Erlang its reductions and peak memory,
+base against head, and how far apart one side's runs were. The job fails
+when a head run fails its checks or is over a budget, as on a push, and
+when a scenario both sides measured takes more than 125% of the base's
+total milliseconds. The comparison only reports reductions and memory.
+Runs of the same code on one runner have differed by up to 2% on Erlang
+and 15% on Node. The comparison checks no limit when the two sides
+measured different corpora, by their totals or their pins. To compare
+two checkouts yourself, run the benchmark with `--json` in each,
+alternating, then `gleam run -m grice/bench/compare -- --base <path>
+--base <path> --head <path> --head <path>`, one flag per file.
+
+Every CI run keeps its results as the `bench-erlang` and
+`bench-javascript` artifacts, for as long as GitHub keeps artifacts (90
+days by default). To gather `main`'s, one directory per commit:
+
+```sh
+gh run list --workflow CI --branch main --event push --limit 100 \
+  --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"' |
+  while read -r run sha; do
+    gh run download "$run" --name bench-erlang --dir "build/bench-history/$sha"
+  done
+```
 
 To bump a package, change its version in `test/corpus/gleam.toml` and run
 `gleam test`. The download resolves the corpus again and fails, saying

@@ -1,0 +1,18 @@
+---
+version: 2.0.2
+title: the benchmark comparison's report
+file: ./test/grice/bench/compare_test.gleam
+test_name: comparison_report_test
+---
+### Benchmark on erlang (OTP 28)
+
+Each number is the median of one side's passes, pooled over its runs, base → head.
+
+| scenario | total ms | load ms | lint ms | load kred | lint kred | peak MB |
+|:--|--:|--:|--:|--:|--:|--:|
+| none | 350 → 350 (0%) | 200 → 200 (0%) | 150 → 150 (0%) | 8000 → 8000 (0%) | 6000 → 6000 (0%) | 81 → 81 (0%) |
+| typed | 1230 → 1700 (+38%) | 200 → 200 (0%) | 1030 → 1500 (+45%) | 8000 → 8000 (0%) | 41200 → 60000 (+45%) | 90 → 95 (+5%) |
+
+The runs of one side differ by up to 4% in a scenario's total milliseconds.
+
+**Slower:** `typed` took 138.2% of the base's total milliseconds; the limit is 125%.

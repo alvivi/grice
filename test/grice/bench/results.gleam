@@ -1,7 +1,7 @@
 //// What a benchmark run measured, as `gleam run -m grice/bench -- --json
-//// <path>` writes it. It keeps every measured pass of every scenario, so
-//// passes from several runs can be pooled, and the medians, for a reader
-//// that wants one number:
+//// <path>` writes it and `grice/bench/compare` reads it. It keeps every
+//// measured pass of every scenario, so passes from several runs can be
+//// pooled, and the medians, for a reader that wants one number:
 ////
 //// ```json
 //// {

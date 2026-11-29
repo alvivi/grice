@@ -45,8 +45,9 @@
 ////
 //// `gleam run -m grice/bench -- --json <path>` also writes every measured
 //// pass to `<path>`, in the shape `grice/bench/results` describes, for
-//// charts. It's written whether or not a budget is exceeded, but not when
-//// a pass fails its check, and a file it can't write exits 1.
+//// `grice/bench/compare` and for charts. It's written whether or not a
+//// budget is exceeded, but not when a pass fails its check, and a file it
+//// can't write exits 1.
 
 import gleam/bool
 import gleam/dict
