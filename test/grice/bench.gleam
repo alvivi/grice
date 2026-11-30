@@ -107,6 +107,7 @@ const measured_passes = 3
 // Every scenario is measured before anything is printed.
 
 pub fn main() -> Nil {
+  platform.tune_heap()
   case platform.arguments() {
     [] -> run(None)
     ["--json", path] -> run(Some(path))

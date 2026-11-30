@@ -2,14 +2,15 @@
 %% panic's message, a counter, running a program, work done once per
 %% runtime, the runtime's name and, for the benchmark, its peak memory, and
 %% for the Erlang-only tests, catching an exception, process identity,
-%% timing and the mailbox.
+%% timing, the mailbox and the heap.
 -module(grice_test_ffi).
 
 -export([panic_message/1, new_counter/0, increment/1, count/1, run_gleam/3,
          once/2, is_erlang/0, runtime/0, peak_memory/0, rescue/1, class/1, raise_sentinel/1, sentinel/1,
          self_pid/0, schedulers_online/0, sleep/1, kill_self/0, block/0,
          worker_exit_killed/0, take_mailbox/0, send_self/1,
-         monitor_exit_after/1, caller_death/1]).
+         monitor_exit_after/1, caller_death/1, in_new_process/1,
+         min_heap_size/0, set_min_heap_size/1]).
 
 %% `{ok, Message}' when `Run' raises a Gleam `panic' with the message
 %% `Message', and `{error, nil}' when it raises anything else or returns.
@@ -203,3 +204,27 @@ await_down(Monitor) ->
     receive {'DOWN', Monitor, process, _, _} -> true
     after 1000 -> false
     end.
+
+%% What `F' returns, run in a new process with the runtime's default heap
+%% settings. When `F' raises, the process exits, and so does the caller,
+%% with the same reason.
+in_new_process(F) ->
+    Caller = self(),
+    Ref = make_ref(),
+    {Pid, Monitor} = spawn_monitor(fun() -> Caller ! {Ref, F()} end),
+    receive
+        {Ref, Result} ->
+            demonitor(Monitor, [flush]),
+            Result;
+        {'DOWN', Monitor, process, Pid, Reason} ->
+            exit(Reason)
+    end.
+
+%% The calling process's minimum heap, in words.
+min_heap_size() ->
+    {min_heap_size, Words} = process_info(self(), min_heap_size),
+    Words.
+
+set_min_heap_size(Words) ->
+    process_flag(min_heap_size, Words),
+    nil.
