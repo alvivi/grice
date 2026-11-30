@@ -3,7 +3,7 @@
 
 -export([parallel_map/2, variable/1, stdout_is_terminal/0, milliseconds/0,
          reductions/0, exit/1, raise_min_heap/1, counts_code_units/0,
-         foreign_words/1]).
+         decode/1, line_starts/1, foreign_words/1]).
 
 %% Parallel map
 %%
@@ -165,6 +165,28 @@ raise_min_heap(Words) ->
 %% glexer counts bytes on Erlang.
 counts_code_units() ->
     false.
+
+%% Sources
+%%
+%% Checking a source's bytes and finding its lines, for
+%% `grice/internal/line_index', in the runtime rather than byte by byte in
+%% Gleam.
+
+%% `{ok, Text}' when `Bytes' are UTF-8, and `{error, nil}' when they aren't,
+%% or aren't whole bytes, on which `unicode:characters_to_binary/1' raises
+%% `badarg'.
+decode(Bytes) when is_binary(Bytes) ->
+    case unicode:characters_to_binary(Bytes) of
+        Text when is_binary(Text) -> {ok, Text};
+        {error, _, _} -> {error, nil};
+        {incomplete, _, _} -> {error, nil}
+    end;
+decode(_) ->
+    {error, nil}.
+
+%% 0, and the offset after each `\n' in `Bytes', in order.
+line_starts(Bytes) ->
+    [0 | [At + 1 || {At, _} <- binary:matches(Bytes, <<"\n">>)]].
 
 %% Foreign sources
 %%

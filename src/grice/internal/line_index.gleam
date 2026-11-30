@@ -112,7 +112,9 @@ pub fn new(source: String) -> LineIndex {
 pub fn new_for(source: String, units: Units) -> LineIndex {
   let bytes = bit_array.from_string(source)
   let size = bit_array.byte_size(bytes)
-  let starts = list.reverse(scan_lines(bytes, 0, [0]))
+  // Bytes from `bit_array.from_string` start on a byte boundary, as
+  // `line_starts` needs.
+  let starts = line_starts(bytes)
   // A source is all ASCII when its UTF-16 length is its byte size.
   let drift = case units == CodeUnits && utf16_length(source) != size {
     False -> NoDrift
@@ -134,6 +136,14 @@ pub fn new_for(source: String, units: Units) -> LineIndex {
     drift:,
   )
 }
+
+/// The start of every line of `bytes`, in order: 0, and the byte after
+/// each `\n`, which the runtime finds. `bytes` must be whole bytes from a
+/// byte boundary, as `bit_array.from_string` gives them.
+@external(erlang, "grice_ffi", "line_starts")
+@external(javascript, "../../grice_ffi.mjs", "line_starts")
+@internal
+pub fn line_starts(bytes: BitArray) -> List(Int)
 
 /// What glance's offsets count on the target grice runs on, as glexer 2.5
 /// documents.
@@ -160,9 +170,12 @@ pub fn line_count(index: LineIndex) -> Int {
   index.line_count
 }
 
-/// The text of the UTF-8 `bytes`, or `Error(Nil)` when they aren't UTF-8.
-/// Every byte is kept, a leading byte order mark included, on every
-/// target.
+/// The text of the UTF-8 `bytes`, or `Error(Nil)` when they aren't UTF-8
+/// or aren't whole bytes. Every byte is kept, a leading byte order mark
+/// included, on every target. On Erlang the runtime checks and converts
+/// them, where `bit_array.to_string` would check one codepoint at a time in
+/// Gleam.
+@external(erlang, "grice_ffi", "decode")
 pub fn decode(bytes: BitArray) -> Result(String, Nil) {
   case bytes {
     // JavaScript's decoder drops a byte order mark at the very start of
@@ -370,16 +383,6 @@ pub fn length(text: String, in units: Units) -> Int {
 pub fn utf16_length(text: String) -> Int {
   let #(length, _wide) = scan_wide(bit_array.from_string(text), 0, 0, [])
   length
-}
-
-// The start of every line, newest first: the byte after each `\n`.
-fn scan_lines(bytes: BitArray, offset: Int, starts: List(Int)) -> List(Int) {
-  case bytes {
-    <<"\n":utf8, rest:bytes>> ->
-      scan_lines(rest, offset + 1, [offset + 1, ..starts])
-    <<_, rest:bytes>> -> scan_lines(rest, offset + 1, starts)
-    _ -> starts
-  }
 }
 
 // The length of UTF-8 `bytes` in UTF-16 code units, and each character
