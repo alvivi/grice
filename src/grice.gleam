@@ -82,6 +82,7 @@ pub fn main() -> Nil {
 /// JavaScript the program ends with the exit code once `main` returns, so
 /// make this the last call of `main`.
 pub fn run(rules: List(Rule)) -> Nil {
+  platform.tune_heap()
   // A working directory that's gone has no project to find, and the
   // diagnostic about that names it as `.`.
   let directory = simplifile.current_directory() |> result.unwrap(".")

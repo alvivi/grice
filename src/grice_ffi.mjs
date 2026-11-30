@@ -94,6 +94,11 @@ export function milliseconds() {
   return Math.floor(performance.now());
 }
 
+// JavaScript has no heap to tune.
+export function raise_min_heap(_words) {
+  return undefined;
+}
+
 // `process.exit` would drop output still queued for a pipe, so this only
 // sets the code Node exits with once the program ends, after flushing.
 export function exit(code) {

@@ -1,12 +1,28 @@
 //// What a run needs from the runtime: the arguments, the environment, the
-//// terminal, a clock and a way to exit.
+//// terminal, a clock, a way to exit, and on Erlang a heap for the command
+//// line's process.
 ////
 //// Each has an Erlang and a JavaScript implementation, for Node. Only
-//// Erlang counts reductions.
+//// Erlang counts reductions and tunes the heap.
 
 import argv
 import gleam/option
 import grice/internal/stats.{type Sample}
+
+/// The minimum heap `tune_heap` requests, in words: about the working set
+/// of a typical run, so building a project doesn't collect garbage at every
+/// step the heap grows by. OTP rounds it up to one of its heap sizes.
+pub const cli_heap_words = 1_000_000
+
+/// Give the calling process a minimum heap of at least `cli_heap_words` on
+/// Erlang, unless it already has a larger one, such as one set with
+/// `ERL_FLAGS='+hms ...'`. It does nothing on JavaScript. Two entry points
+/// call it first: the command line's, `grice.run`, and the benchmark's
+/// `main`, which tunes its heap as the command line does. The library API
+/// runs in its caller's process, whose heap is the caller's choice.
+pub fn tune_heap() -> Nil {
+  raise_min_heap(cli_heap_words)
+}
 
 /// The arguments after the program name. `gleam run` passes on what comes
 /// after its own `--`.
@@ -52,3 +68,9 @@ fn milliseconds() -> Int
 fn reductions() -> Result(Int, Nil) {
   Error(Nil)
 }
+
+// A foreign function on JavaScript too: a Gleam body that only returns
+// `Nil` would make the call in `grice.run` an unused value there.
+@external(erlang, "grice_ffi", "raise_min_heap")
+@external(javascript, "../../grice_ffi.mjs", "raise_min_heap")
+fn raise_min_heap(words: Int) -> Nil

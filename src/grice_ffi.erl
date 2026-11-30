@@ -2,7 +2,8 @@
 -module(grice_ffi).
 
 -export([parallel_map/2, variable/1, stdout_is_terminal/0, milliseconds/0,
-         reductions/0, exit/1, counts_code_units/0, foreign_words/1]).
+         reductions/0, exit/1, raise_min_heap/1, counts_code_units/0,
+         foreign_words/1]).
 
 %% Parallel map
 %%
@@ -145,6 +146,17 @@ reductions() ->
 %% stops.
 exit(Code) ->
     erlang:halt(Code).
+
+%% Raise the calling process's minimum heap to `Words', which the runtime
+%% rounds up to one of its heap sizes, unless it's already that large. The
+%% new minimum takes effect at the process's next collection.
+raise_min_heap(Words) ->
+    {min_heap_size, Current} = erlang:process_info(self(), min_heap_size),
+    case Current < Words of
+        true -> erlang:process_flag(min_heap_size, Words);
+        false -> ok
+    end,
+    nil.
 
 %% Syntax trees
 %%
