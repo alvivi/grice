@@ -1,0 +1,14 @@
+---
+version: 2.0.2
+title: catalogue: grice/unused-ignore
+---
+warning[grice/unused-ignore]: Unused ignore
+
+In entry 1 of `tools.grice.ignore` in `gleam.toml`, the rule
+`fixture/quiet` hides nothing, and the path `src/old/**` matches no file
+grice lints. Its reason: "Printing is the point."
+
+Hint: Fix or remove what hides nothing. An entry needs at least one path
+and one rule, so remove the entry if nothing else would be left.
+
+

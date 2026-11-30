@@ -1,6 +1,7 @@
 //// Hiding rule diagnostics with the ignores of `gleam.toml` and with
 //// suppression comments, and warning about each suppression that hides
-//// nothing or can't be used.
+//// nothing or can't be used, and about each ignore, or rule or path of
+//// one, that hid nothing.
 ////
 //// A suppression is a regular `//` comment that names one rule by its code
 //// and gives a reason after a colon:
@@ -40,13 +41,27 @@ import grice/internal/glob
 import grice/internal/line_index.{type LineIndex}
 import grice/rule
 
+/// Whether `apply` checks the ignores for what hid nothing.
+pub type IgnoreCheck {
+  /// No check: the ignores still hide what they hide, and nothing is said
+  /// about those that hid nothing. For a run with no ignores, and for one
+  /// that can't tell whether an ignore is used.
+  NoIgnoreCheck
+  /// A `grice/unused-ignore` warning for each ignore, or rule or path of
+  /// one, that hid nothing. `lint_paths` are the paths of the lint set's
+  /// modules, and `unassessed` the codes of the rules the run couldn't show
+  /// all the reports of.
+  CheckIgnores(lint_paths: List(String), unassessed: Set(String))
+}
+
 /// Drop the diagnostics that the ignores of `config` and the suppressions
 /// in the comments of `modules`, the linted modules, hide, and add a warning
 /// for each suppression that hid nothing or can't be used. `codes` are the
 /// codes of the run's rules, and `skipped` those of its rules that didn't
 /// run, whose suppressions can't be told apart from unused ones, so they
-/// get no warning. The diagnostics kept stay in order, and the warnings
-/// come after them.
+/// get no warning. With `CheckIgnores`, also add a warning for each ignore
+/// that has a rule or path that hid nothing, in the order of the ignores.
+/// The diagnostics kept stay in order, and the warnings come after them.
 ///
 /// Also returns how many of `diagnostics` were dropped. Two identical
 /// diagnostics count twice, and one covered by several suppressions or
@@ -57,6 +72,7 @@ pub fn apply(
   config: Config,
   codes: Set(String),
   skipped skipped: Set(String),
+  check check: IgnoreCheck,
 ) -> #(List(Diagnostic), Int) {
   // Only rule diagnostics, which have a location, can be hidden.
   let by_path =
@@ -71,22 +87,48 @@ pub fn apply(
       }
     })
     |> list.group(fn(candidate) { candidate.1.path })
-  let #(hidden, warnings) =
-    modules
-    |> list.map(fn(module_facts) {
+  let suppressed =
+    list.map(modules, fn(module_facts) {
       dict.get(by_path, facts.path(module_facts))
       |> result.unwrap([])
-      |> suppress_module(module_facts, config, codes, skipped)
+      |> suppress_module(module_facts, config, codes, skipped, check)
     })
-    |> list.unzip
-  let hidden = set.from_list(list.flatten(hidden))
+  let hidden =
+    set.from_list(list.flat_map(suppressed, fn(module) { module.hidden }))
   let kept =
     list.filter(diagnostics, fn(diagnostic) {
       !set.contains(hidden, diagnostic)
     })
+  let unused_ignores = case check {
+    NoIgnoreCheck -> []
+    CheckIgnores(lint_paths:, unassessed:) -> {
+      let used =
+        set.from_list(list.flat_map(suppressed, fn(module) { module.used }))
+      config.ignore
+      |> list.index_map(fn(ignore, index) {
+        check_ignore(ignore, index, used, lint_paths, unassessed)
+      })
+      |> result.values
+    }
+  }
   #(
-    list.append(kept, list.flatten(warnings)),
+    list.flatten([
+      kept,
+      list.flat_map(suppressed, fn(module) { module.warnings }),
+      unused_ignores,
+    ]),
     list.length(diagnostics) - list.length(kept),
+  )
+}
+
+// What one module's ignores and suppressions hid among its rule
+// diagnostics, the warnings about its suppressions, and, with
+// `CheckIgnores`, what of each ignore hid them.
+type Suppressed {
+  Suppressed(
+    hidden: List(Diagnostic),
+    warnings: List(Diagnostic),
+    used: List(Used),
   )
 }
 
@@ -98,7 +140,8 @@ fn suppress_module(
   config: Config,
   codes: Set(String),
   skipped: Set(String),
-) -> #(List(Diagnostic), List(Diagnostic)) {
+  check: IgnoreCheck,
+) -> Suppressed {
   let path = facts.path(module_facts)
   let index = facts.line_index(module_facts)
   let definitions = case
@@ -111,6 +154,12 @@ fn suppress_module(
     list.partition(candidates, fn(candidate) {
       list.any(config.ignore, hides(_, candidate, definitions))
     })
+  // Every ignore that hides a candidate uses it, not only the first.
+  let used = case check {
+    NoIgnoreCheck -> []
+    CheckIgnores(..) ->
+      list.flat_map(ignored, uses(config.ignore, _, definitions))
+  }
   let #(suppressions, problems) =
     byte_comments(module_facts, index)
     |> read(index, config.suppression_comments)
@@ -138,7 +187,7 @@ fn suppress_module(
       }),
     )
   let hidden = list.append(ignored, list.flat_map(covered, pair.second))
-  #(list.map(hidden, pair.first), warnings)
+  Suppressed(hidden: list.map(hidden, pair.first), warnings:, used:)
 }
 
 // The name and byte span of each top-level definition but the imports,
@@ -184,6 +233,40 @@ fn hides(
         && list.any(patterns, glob.matches_name(_, name))
       })
   }
+}
+
+// What of an ignore hid a diagnostic: one of its rules, by code, or one of
+// its paths, as written. `entry` is the ignore's 0-based index.
+type Used {
+  UsedRule(entry: Int, code: String)
+  UsedPath(entry: Int, path: String)
+}
+
+// What each of `ignores` that hides the candidate uses to: the
+// candidate's rule, and each of its paths that matches the candidate's
+// file.
+fn uses(
+  ignores: List(Ignore),
+  candidate: #(Diagnostic, Location),
+  definitions: List(#(String, diagnostic.Span)),
+) -> List(Used) {
+  let #(diagnostic, location) = candidate
+  ignores
+  |> list.index_map(fn(ignore, entry) {
+    case hides(ignore, candidate, definitions) {
+      False -> []
+      True -> [
+        UsedRule(entry:, code: diagnostic.code),
+        ..list.filter_map(ignore.paths, fn(path) {
+          case glob.matches(path, location.path) {
+            True -> Ok(UsedPath(entry:, path: glob.to_string(path)))
+            False -> Error(Nil)
+          }
+        })
+      ]
+    }
+  })
+  |> list.flatten
 }
 
 // Suppressions
@@ -513,6 +596,168 @@ fn warning(
       secondary: [],
       fix: None,
     )),
+    message: [message],
+    hint: Some(hint),
+  )
+}
+
+// Unused ignores
+//
+// An ignore warns about what of it hid nothing over the linted modules:
+// the whole entry, or some of its rules and paths. A rule the run couldn't
+// assess is never named, and an entry with one never gets the whole-entry
+// form, nor are its paths that match a linted file named, since they might
+// have hidden that rule's diagnostics. A path that matches no linted file
+// could hide nothing, so a run that checks the ignores always names it.
+// The warning has no location,
+// as grice's TOML reader gives none, so it names the entry by number and
+// quotes its reason.
+
+const unused_ignore = #("grice/unused-ignore", "Unused ignore")
+
+// Why a path of an ignore hid nothing.
+type PathProblem {
+  // It matches no path of the lint set.
+  MatchesNoLintedFile
+  // It matches linted files, but the ignore hid nothing in them.
+  HidesNothing
+}
+
+// The warning about what of the ignore at the 0-based `index` hid nothing,
+// or `Error` when there's nothing to name.
+fn check_ignore(
+  ignore: Ignore,
+  index: Int,
+  used: Set(Used),
+  lint_paths: List(String),
+  unassessed: Set(String),
+) -> Result(Diagnostic, Nil) {
+  let assessed = !list.any(ignore.rules, set.contains(unassessed, _))
+  let unused_rules =
+    list.filter(ignore.rules, fn(code) {
+      !set.contains(used, UsedRule(entry: index, code:))
+    })
+  // A used path matches a linted file, so only the others are matched
+  // against the lint set.
+  let paths =
+    list.filter_map(ignore.paths, fn(path) {
+      let written = glob.to_string(path)
+      use <- bool.guard(
+        when: set.contains(used, UsedPath(entry: index, path: written)),
+        return: Error(Nil),
+      )
+      case list.any(lint_paths, glob.matches(path, _)) {
+        True -> Ok(#(written, HidesNothing))
+        False -> Ok(#(written, MatchesNoLintedFile))
+      }
+    })
+  let not_linted =
+    list.filter(paths, fn(path) { path.1 == MatchesNoLintedFile })
+  let entry =
+    int.to_string(index + 1) <> " of `tools.grice.ignore` in `gleam.toml`"
+  let reason = " Its reason: \"" <> ignore.reason <> "\""
+  // The entry hid nothing when none of its rules did.
+  case assessed && unused_rules == ignore.rules {
+    True -> {
+      let paths = case path_clause("Its path", not_linted) {
+        Ok(clause) -> " " <> clause <> "."
+        Error(Nil) -> ""
+      }
+      Ok(ignore_warning(
+        "Entry "
+          <> entry
+          <> " hides nothing: no diagnostic of its rules was left to hide in the files its paths match."
+          <> paths
+          <> reason,
+        "Remove the entry, or fix its paths or rules.",
+      ))
+    }
+    False -> {
+      let rules =
+        list.filter(unused_rules, fn(code) { !set.contains(unassessed, code) })
+      // With an unassessed rule, only the paths no rule could have used.
+      let paths = case assessed {
+        True -> paths
+        False -> not_linted
+      }
+      let clauses = [
+        clause("the rule", rules, "hides nothing", "hide nothing"),
+        ..list.map(list.chunk(paths, pair.second), path_clause("the path", _))
+      ]
+      case result.values(clauses) {
+        [] -> Error(Nil)
+        clauses ->
+          Ok(ignore_warning(
+            "In entry "
+              <> entry
+              <> ", "
+              <> enumerate(clauses, ", and ")
+              <> "."
+              <> reason,
+            "Fix or remove what hides nothing. An entry needs at least one path and one rule, so remove the entry if nothing else would be left.",
+          ))
+      }
+    }
+  }
+}
+
+// `subject` and the paths in backticks, which all hid nothing for the same
+// reason, with what's wrong with them, or `Error` when there are none.
+fn path_clause(
+  subject: String,
+  paths: List(#(String, PathProblem)),
+) -> Result(String, Nil) {
+  let names = list.map(paths, pair.first)
+  case paths {
+    [#(_, MatchesNoLintedFile), ..] ->
+      clause(
+        subject,
+        names,
+        "matches no file grice lints",
+        "match no file grice lints",
+      )
+    [#(_, HidesNothing), ..] ->
+      clause(subject, names, "hides nothing", "hide nothing")
+    [] -> Error(Nil)
+  }
+}
+
+// `subject` and the names in backticks, then `one` for one name, and
+// `subject` made plural with an `s` before the names, then `several`, for
+// several: "the rule `a` hides nothing", "the rules `a` and `b` hide
+// nothing". `Error` when there are no names.
+fn clause(
+  subject: String,
+  names: List(String),
+  one: String,
+  several: String,
+) -> Result(String, Nil) {
+  let quoted = list.map(names, fn(name) { "`" <> name <> "`" })
+  case quoted {
+    [] -> Error(Nil)
+    [name] -> Ok(subject <> " " <> name <> " " <> one)
+    [_, _, ..] ->
+      Ok(subject <> "s " <> enumerate(quoted, " and ") <> " " <> several)
+  }
+}
+
+// The items as a list in prose, with `last` before the last item and ", "
+// before each other: " and " gives "a, b and c", and ", and " gives
+// "a, b, and c".
+fn enumerate(items: List(String), last: String) -> String {
+  case list.reverse(items) {
+    [] -> ""
+    [only] -> only
+    [final, ..rest] -> string.join(list.reverse(rest), ", ") <> last <> final
+  }
+}
+
+fn ignore_warning(message: String, hint: String) -> Diagnostic {
+  Diagnostic(
+    code: unused_ignore.0,
+    severity: diagnostic.Warning,
+    title: unused_ignore.1,
+    location: None,
     message: [message],
     hint: Some(hint),
   )

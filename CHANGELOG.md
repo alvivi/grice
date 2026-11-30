@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Unused ignores are reported.** A `[[tools.grice.ignore]]` entry, or a
+  rule or path of one, that hides nothing is a `grice/unused-ignore` warning,
+  which fails a run under `--warnings-as-errors`.
+
 ### Changed
 
 - **grice runs faster.** A run takes less than half the time it did on

@@ -7,9 +7,9 @@
 //// on modules girard couldn't fully type, when girard runs, a typed run
 //// from a project on disk, and the coverage notes. Then where rules run,
 //// how diagnostics are sorted and rendered, invalid reports, the checks of
-//// the rule set and of the codes `gleam.toml` ignores, and last what
-//// ignores and suppressions hide. Edge cases use small rules built in the
-//// test.
+//// the rule set and of the codes `gleam.toml` ignores, what ignores and
+//// suppressions hide, and last the ignores that hid nothing. Edge cases
+//// use small rules built in the test.
 
 import girard
 import glance
@@ -1472,6 +1472,251 @@ reason = \"why\"
     ]
 }
 
+// Unused ignores
+//
+// An entry, or a rule or path of one, that hid nothing is a
+// `grice/unused-ignore` warning, unless the run couldn't tell. Each
+// warning's message and hint are asserted whole.
+
+const echo_main = "pub fn main() { echo 1 }\n"
+
+const quiet_main = "pub fn main() { 1 }\n"
+
+// `src/app/gen/a.gleam` is loaded, since a linted module imports it, but
+// it isn't linted, so no rule reports there and the path matches no file
+// grice lints.
+pub fn a_path_that_matches_only_a_loaded_file_matches_no_linted_file_test() {
+  let toml =
+    "[tools.grice]\nexclude = [\"src/app/gen/\"]\n\n"
+    <> ignore(["src/app/gen/a.gleam"], ["fixture/no-echo"], "Generated code.")
+  let files = [
+    #("src/app.gleam", "import app/gen/a\npub fn main() { a.main() }\n"),
+    #("src/app/gen/a.gleam", echo_main),
+  ]
+  let project = support.project(toml, files, [])
+  assert dict.has_key(project.modules, "app/gen/a")
+  let assert Ok(runner.Linted(diagnostics:, ..)) =
+    runner.run(project, [fixture_rules.no_echo()])
+  assert diagnostics
+    == [
+      support.unused_entry(
+        "Entry 1 of `tools.grice.ignore` in `gleam.toml` hides nothing: no diagnostic of its rules was left to hide in the files its paths match. Its path `src/app/gen/a.gleam` matches no file grice lints. Its reason: \"Generated code.\"",
+      ),
+    ]
+}
+
+// Both entries hide the one finding, and both paths of the first match
+// it, so each is used, and it counts once.
+pub fn a_finding_hidden_by_several_ignores_uses_each_of_them_test() {
+  let toml =
+    ignore(["src/**", "src/app.gleam"], ["fixture/no-echo"], "One.")
+    <> "\n"
+    <> ignore(["src/app.gleam"], ["fixture/no-echo"], "Two.")
+  let project = support.project(toml, [#("src/app.gleam", echo_main)], [])
+  let assert Ok(runner.Linted(diagnostics:, hidden:, ..)) =
+    runner.run(project, [fixture_rules.no_echo()])
+  assert diagnostics == []
+  assert hidden == 1
+}
+
+pub fn an_ignore_whose_definitions_match_nothing_is_reported_whole_test() {
+  let toml =
+    "[[tools.grice.ignore]]
+paths = [\"src/app.gleam\"]
+definitions = [\"render_*\"]
+rules = [\"fixture/no-echo\"]
+reason = \"The views print.\"
+"
+  assert support.run_files_with(toml, [#("src/app.gleam", echo_main)], [
+      fixture_rules.no_echo(),
+    ])
+    == [
+      support.unused_entry(
+        "Entry 1 of `tools.grice.ignore` in `gleam.toml` hides nothing: no diagnostic of its rules was left to hide in the files its paths match. Its reason: \"The views print.\"",
+      ),
+      echo_diagnostic(support.span_of(echo_main, "echo 1")),
+    ]
+}
+
+// The ignore applies first, so the suppression is left with nothing to
+// hide, as before.
+pub fn an_ignore_and_a_suppression_of_one_finding_test() {
+  let toml =
+    ignore(["src/app.gleam"], ["fixture/no-echo"], "Printing is the point.")
+  let source =
+    "pub fn main() {\n  // grice-ignore fixture/no-echo: why\n  echo 1\n}\n"
+  assert support.describe(
+      support.run_files_with(toml, [#("src/app.gleam", source)], [
+        fixture_rules.no_echo(),
+      ]),
+    )
+    == ["grice/unused-suppression src/app.gleam: This hides nothing"]
+}
+
+// The test module doesn't parse, so the whole-project rule doesn't run,
+// while the lint set is whole. Entry 1 names only its module rule, entry
+// 2 nothing, since its path matches a linted file where the rule might
+// have reported, and entry 3 its path, which no rule could have used.
+pub fn an_ignore_of_a_rule_that_didnt_run_names_what_was_assessed_test() {
+  let skipped = "fixture/whole-project-view"
+  let toml =
+    ignore(["src/app.gleam"], [skipped, "fixture/no-echo"], "One.")
+    <> "\n"
+    <> ignore(["src/app.gleam"], [skipped], "Two.")
+    <> "\n"
+    <> ignore(["src/old/**"], [skipped], "Three.")
+  let files = [
+    #("src/app.gleam", quiet_main),
+    #("test/app_test.gleam", "pub fn ("),
+  ]
+  let assert Ok(runner.Linted(diagnostics: [note, ..unused], ..)) =
+    runner.run(support.whole_project(toml, files), [
+      support.whole_project_view(),
+      fixture_rules.no_echo(),
+    ])
+  assert note.code == "grice/incomplete-project"
+  assert unused
+    == [
+      support.unused_parts(
+        "In entry 1 of `tools.grice.ignore` in `gleam.toml`, the rule `fixture/no-echo` hides nothing. Its reason: \"One.\"",
+      ),
+      support.unused_parts(
+        "In entry 3 of `tools.grice.ignore` in `gleam.toml`, the path `src/old/**` matches no file grice lints. Its reason: \"Three.\"",
+      ),
+    ]
+}
+
+// The project rule reports in `app` only when it sees `helper`. With
+// `helper` not parsing, it doesn't, and its ignore would look unused, so
+// no ignore is checked; the other ignore still hides the `echo`.
+pub fn no_ignore_is_checked_when_a_linted_module_doesnt_parse_test() {
+  let needs_helper =
+    rule.project("fixture/needs-helper", title: "Made in a test")
+    |> rule.per_module(facts.module_name)
+    |> rule.final(fn(summaries) {
+      case list.any(summaries, fn(summary) { summary.1 == "helper" }) {
+        True -> [#("app", support.at_start("helper seen"))]
+        False -> []
+      }
+    })
+  let toml =
+    ignore(["src/app.gleam"], ["fixture/needs-helper"], "One.")
+    <> "\n"
+    <> ignore(["src/app.gleam"], ["fixture/no-echo"], "Two.")
+  let run = fn(helper) {
+    let files = [#("src/app.gleam", echo_main), #("src/helper.gleam", helper)]
+    let assert Ok(runner.Linted(diagnostics:, hidden:, ..)) =
+      runner.run(support.project(toml, files, []), [
+        needs_helper,
+        fixture_rules.no_echo(),
+      ])
+    #(support.describe(diagnostics), hidden)
+  }
+  assert run("pub fn help() { 1 }\n") == #([], 2)
+  assert run("pub fn (")
+    == #(["grice/parse-error src/helper.gleam: glance didn't expect this"], 1)
+}
+
+// Entry 1 hides the typed rule's report, entry 2 is stale for it, and
+// entry 3 is stale for a syntax rule. Without the dependency, girard can't
+// type `app`, so the typed rule stays silent and isn't assessed.
+pub fn a_typed_rule_isnt_assessed_in_a_run_with_a_type_gap_test() {
+  let typed =
+    support.typed_on_module_end("fixture/typed", fn(module_facts) {
+      case facts.signature(module_facts, "main") {
+        Ok(_scheme) -> [support.at_start("typed")]
+        Error(_unknown) -> []
+      }
+    })
+  let toml = ignore(["src/app.gleam"], ["fixture/typed"], "One.") <> "
+[[tools.grice.ignore]]
+paths = [\"src/app.gleam\"]
+definitions = [\"render_*\"]
+rules = [\"fixture/typed\"]
+reason = \"Two.\"
+
+" <> ignore(["src/app.gleam"], ["fixture/no-echo"], "Three.")
+  let files = [
+    #("src/app.gleam", "import dep/box\n\npub fn main() {\n  box.shout\n}\n"),
+  ]
+  let unused = fn(dependencies) {
+    let assert Ok(runner.Linted(diagnostics:, ..)) =
+      runner.run(support.project(toml, files, dependencies), [
+        typed,
+        fixture_rules.no_echo(),
+      ])
+    list.filter(diagnostics, fn(found) { found.code == "grice/unused-ignore" })
+  }
+  let entry_2 =
+    support.unused_entry(
+      "Entry 2 of `tools.grice.ignore` in `gleam.toml` hides nothing: no diagnostic of its rules was left to hide in the files its paths match. Its reason: \"Two.\"",
+    )
+  let entry_3 =
+    support.unused_entry(
+      "Entry 3 of `tools.grice.ignore` in `gleam.toml` hides nothing: no diagnostic of its rules was left to hide in the files its paths match. Its reason: \"Three.\"",
+    )
+  assert unused([#("dep/box", support.box)]) == [entry_2, entry_3]
+  assert unused([]) == [entry_3]
+}
+
+// A report with a bad span becomes an invalid report, which no ignore can
+// hide, so no ignore is checked. With the span fixed, the ignore hides
+// the report.
+pub fn no_ignore_is_checked_in_a_run_with_an_invalid_report_test() {
+  let toml = ignore(["src/app.gleam"], ["fixture/spans"], "Made in a test.")
+  let run = fn(secondary) {
+    let spans =
+      support.on_module_end("fixture/spans", fn(_facts) {
+        [
+          support.at_start("primary")
+          |> rule.with_label(at: secondary, label: "secondary"),
+        ]
+      })
+    let assert Ok(runner.Linted(diagnostics:, hidden:, ..)) =
+      runner.run(support.project(toml, [#("src/app.gleam", quiet_main)], []), [
+        spans,
+      ])
+    #(support.describe(diagnostics), hidden)
+  }
+  assert run(glance.Span(0, 999)) == #(["grice/invalid-report"], 0)
+  assert run(glance.Span(0, 0)) == #([], 1)
+}
+
+// One warning per entry, in the order of the entries. Entry 1 hid the
+// `echo` with one rule and one path: the others are named in its order,
+// together where neighbours have the same problem. Entry 2 hid nothing.
+pub fn unused_ignores_are_reported_in_entry_order_test() {
+  let toml =
+    ignore(
+      ["src/app.gleam", "src/old/**", "src/other.gleam", "src/gone.gleam"],
+      ["fixture/no-echo", "fixture/quiet", "fixture/silent"],
+      "One.",
+    )
+    <> "\n"
+    <> ignore(
+      ["src/other.gleam", "src/old/**", "src/gone.gleam"],
+      ["fixture/no-echo"],
+      "Two.",
+    )
+  let files = [
+    #("src/app.gleam", echo_main),
+    #("src/other.gleam", quiet_main),
+  ]
+  assert support.run_files_with(toml, files, [
+      fixture_rules.no_echo(),
+      support.named("fixture/quiet"),
+      support.named("fixture/silent"),
+    ])
+    == [
+      support.unused_parts(
+        "In entry 1 of `tools.grice.ignore` in `gleam.toml`, the rules `fixture/quiet` and `fixture/silent` hide nothing, the path `src/old/**` matches no file grice lints, the path `src/other.gleam` hides nothing, and the path `src/gone.gleam` matches no file grice lints. Its reason: \"One.\"",
+      ),
+      support.unused_entry(
+        "Entry 2 of `tools.grice.ignore` in `gleam.toml` hides nothing: no diagnostic of its rules was left to hide in the files its paths match. Its paths `src/old/**` and `src/gone.gleam` match no file grice lints. Its reason: \"Two.\"",
+      ),
+    ]
+}
+
 // Rules made in the tests
 
 // Reports, on each module, what `type_of` and `resolution_of` answer for
@@ -1546,6 +1791,22 @@ fn echo_diagnostic(span: diagnostic.Span) -> Diagnostic {
     message: ["`echo` prints its value each time it runs."],
     hint: Some("Remove it once you're done debugging."),
   )
+}
+
+// A `[[tools.grice.ignore]]` entry.
+fn ignore(paths: List(String), rules: List(String), reason: String) -> String {
+  let strings = fn(items) {
+    "["
+    <> string.join(list.map(items, fn(item) { "\"" <> item <> "\"" }), ", ")
+    <> "]"
+  }
+  "[[tools.grice.ignore]]\npaths = "
+  <> strings(paths)
+  <> "\nrules = "
+  <> strings(rules)
+  <> "\nreason = \""
+  <> reason
+  <> "\"\n"
 }
 
 // How an invalid-report message gives the offsets of a span that isn't

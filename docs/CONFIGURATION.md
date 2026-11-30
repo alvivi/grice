@@ -209,6 +209,27 @@ them. The built-in rules' codes start with `grice_rules/`, such as
 diagnostics, those whose codes start with `grice/`, report on the run
 itself and can't be ignored.
 
+An entry that hides nothing is a `grice/unused-ignore` warning, and so is a
+rule of an entry that hid nothing, and a path that hid nothing or matches no
+file grice lints, so a stale entry doesn't go unnoticed after a file moves
+or a finding is fixed. The warning names the entry by its number, counting
+from 1 in the order of `gleam.toml`, and quotes its reason. It covers only
+what the run could assess:
+
+- In a run where a linted module doesn't parse, or a rule made an invalid
+  report (`grice/invalid-report`), no ignore is checked, since a rule may
+  have missed what an entry hides. Such a run fails on that error anyway.
+- A rule the run couldn't assess is never named: one that didn't run, such
+  as one that sees the whole project in a run where some of the project
+  couldn't be read, or a typed rule in a run with a note about types girard
+  couldn't infer or use, such as `grice/untyped-definition`. An entry with
+  such a rule is never reported as hiding nothing as a whole, and its paths
+  that match files grice lints aren't named, since the rule might have
+  reported there. The warning can still name the entry's other rules that
+  hid nothing and its paths that match no file grice lints.
+
+It's a warning, so it fails a run under `--warnings-as-errors`.
+
 **`[tools.grice]` must come before every `[[tools.grice.ignore]]` entry.**
 The TOML parser grice uses rejects the other order as setting
 `tools.grice` twice, so grice reports `gleam.toml` as invalid. The
@@ -252,7 +273,9 @@ unnoticed:
   its rule is left where it reaches, or because no rule of the run has its
   code. A suppression of a rule that didn't run, such as one that sees the
   whole project in a run where some of the project couldn't be read, isn't
-  reported, since nothing showed whether it's used;
+  reported, since nothing showed whether it's used. An ignore in
+  `gleam.toml` that hides nothing is a `grice/unused-ignore` warning, as
+  [Ignores](#ignores) says;
 - `grice/invalid-suppression`: it can't be used. It names no rule, gives no
   reason, names something that isn't a rule code or is one of grice's own,
   comes after code, or starts with `grice-ignore` but is neither form, such

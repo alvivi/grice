@@ -311,9 +311,10 @@ reason = \"why\"
 [[tools.grice.ignore]]
 paths = [\"test/\"]
 rules = [\"fixture/other\"]
-reason = \"Matches nothing, which is fine.\"
+reason = \"Matches no linted file.\"
 "
-  assert apply(
+  let #(located, unused) =
+    apply(
       toml,
       definitions_source,
       [
@@ -322,8 +323,14 @@ reason = \"Matches nothing, which is fine.\"
       ],
       codes,
     )
-    |> describe(definitions_source, _)
-    == ["6 fixture/other: found"]
+    |> list.partition(fn(found) { option.is_some(found.location) })
+  assert describe(definitions_source, located) == ["6 fixture/other: found"]
+  assert unused
+    == [
+      support.unused_entry(
+        "Entry 2 of `tools.grice.ignore` in `gleam.toml` hides nothing: no diagnostic of its rules was left to hide in the files its paths match. Its path `test/` matches no file grice lints. Its reason: \"Matches no linted file.\"",
+      ),
+    ]
 }
 
 pub fn an_ignore_with_definitions_hides_only_inside_them_test() {
@@ -361,7 +368,8 @@ reason = \"why\"
 // What's never hidden
 
 // The configuration doesn't check codes against the rule set, so an
-// ignore can name `grice/` codes here, and still hides nothing.
+// ignore can name `grice/` codes here, and still hides nothing, which is
+// reported.
 pub fn grices_own_diagnostics_are_never_hidden_test() {
   let toml =
     "[[tools.grice.ignore]]
@@ -378,12 +386,16 @@ reason = \"why\"
       [],
     )
   let global = Diagnostic(..note, location: None)
-  let assert [first, second, warning] =
+  let assert [first, second, warning, unused] =
     apply_to(toml, source, [global, note], codes)
   assert [first, second] == [global, note]
   assert warning.code == "grice/invalid-suppression"
   let assert Some(location) = warning.location
   assert location.primary.message == "This names one of grice's own diagnostics"
+  assert unused
+    == support.unused_entry(
+      "Entry 1 of `tools.grice.ignore` in `gleam.toml` hides nothing: no diagnostic of its rules was left to hide in the files its paths match. Its reason: \"why\"",
+    )
 }
 
 // Hidden count
@@ -496,12 +508,16 @@ fn apply_counting(
       use module <- result.try(dict.get(project.modules, name))
       facts.new(module, project, None, linted: True)
     })
+  // The ignores are checked as a run where every rule was assessed checks
+  // them.
+  let lint_paths = list.map(files, fn(file) { file.0 })
   suppress.apply(
     diagnostics,
     modules,
     project.config,
     set.from_list(codes),
     skipped: set.new(),
+    check: suppress.CheckIgnores(lint_paths:, unassessed: set.new()),
   )
 }
 

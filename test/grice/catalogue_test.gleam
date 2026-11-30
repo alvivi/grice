@@ -1,6 +1,7 @@
 //// One snapshot of each of grice's own diagnostics, rendered as a user sees
 //// it, without colour: the configuration's and the rule set's, those about
-//// parsing and types, the suppression warnings, and why a run failed.
+//// parsing and types, the suppression and ignore warnings, and why a run
+//// failed.
 //// Together they're all the prose grice writes about a run, in one place to
 //// review.
 
@@ -11,6 +12,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/string
 import grice/diagnostic.{type Diagnostic}
+import grice/fixture_rules
 import grice/internal/cli
 import grice/internal/config
 import grice/internal/line_index.{type LineIndex}
@@ -93,7 +95,7 @@ pub fn incomplete_project_test() {
 
 // Suppressions
 //
-// Suppressions that can't do their job.
+// Suppressions and ignores that can't do their job.
 
 pub fn unused_suppression_test() {
   snap_from_showcase("grice/unused-suppression", located: True)
@@ -101,6 +103,23 @@ pub fn unused_suppression_test() {
 
 pub fn invalid_suppression_test() {
   snap_from_showcase("grice/invalid-suppression", located: True)
+}
+
+// An ignore with a rule and a path that hid nothing.
+pub fn unused_ignore_test() {
+  let toml =
+    "[[tools.grice.ignore]]
+paths = [\"src/app.gleam\", \"src/old/**\"]
+rules = [\"fixture/no-echo\", \"fixture/quiet\"]
+reason = \"Printing is the point.\"
+"
+  let assert [found] =
+    support.run_files_with(
+      toml,
+      [#("src/app.gleam", "pub fn main() { echo 1 }\n")],
+      [fixture_rules.no_echo(), support.named("fixture/quiet")],
+    )
+  snap_alone(found, "grice/unused-ignore")
 }
 
 // Failed runs

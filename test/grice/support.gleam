@@ -526,6 +526,32 @@ pub fn describe(diagnostics: List(Diagnostic)) -> List(String) {
   })
 }
 
+/// The `grice/unused-ignore` warning about an entry that hid nothing,
+/// with `message`, and the hint of that form.
+pub fn unused_entry(message: String) -> Diagnostic {
+  unused_ignore(message, "Remove the entry, or fix its paths or rules.")
+}
+
+/// The `grice/unused-ignore` warning about rules or paths of an entry that
+/// hid nothing, with `message`, and the hint of that form.
+pub fn unused_parts(message: String) -> Diagnostic {
+  unused_ignore(
+    message,
+    "Fix or remove what hides nothing. An entry needs at least one path and one rule, so remove the entry if nothing else would be left.",
+  )
+}
+
+fn unused_ignore(message: String, hint: String) -> Diagnostic {
+  Diagnostic(
+    code: "grice/unused-ignore",
+    severity: diagnostic.Warning,
+    title: "Unused ignore",
+    location: None,
+    message: [message],
+    hint: Some(hint),
+  )
+}
+
 /// What `type_of` answered, without `string.inspect`, which prints
 /// differently on each target: a named type as `module.Name`, any other
 /// type as girard writes it, or why there's no answer.

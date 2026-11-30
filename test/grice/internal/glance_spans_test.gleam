@@ -323,7 +323,8 @@ pub fn main() { echo 1 }
 }
 
 // A wrong end of `greeting` would reach into `main`, where the finding
-// starts, and the ignore would hide it.
+// starts, and the ignore would hide it. It hides nothing, so it's
+// reported.
 pub fn an_ignore_of_a_definition_ending_on_a_literal_test() {
   let toml =
     "[[tools.grice.ignore]]
@@ -337,6 +338,9 @@ reason = \"why\"
       functions(),
     ])
     == [
+      support.unused_entry(
+        "Entry 1 of `tools.grice.ignore` in `gleam.toml` hides nothing: no diagnostic of its rules was left to hide in the files its paths match. Its reason: \"why\"",
+      ),
       support.finding(
         "fixture/functions",
         support.span_of(source, "pub fn main() {\n  1\n}"),
