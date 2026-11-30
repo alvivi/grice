@@ -15,6 +15,8 @@
 //// warm-up pass and then `measured_passes` passes, and reports the median
 //// of each phase: `load` reads the corpus's installed modules once and
 //// loads every package, and `lint` runs the rules over every package.
+//// `main` tunes its process's heap first, as `grice.run` does, so the
+//// corpus is measured with the heap the command line has.
 ////
 //// Every pass, the warm-up included, checks that it analysed the whole
 //// corpus: no diagnostic in any package's run but the findings of
@@ -86,19 +88,19 @@ const corpus_lines = 46_378
 // that loads the whole project, which also reads every package's foreign
 // sources, for a rule that sees the whole project, as the built-in rules'
 // library pack has.
-const load_budget = 12_627_000
+const load_budget = 7_025_000
 
-const whole_project_load_budget = 13_971_000
+const whole_project_load_budget = 8_396_000
 
-const none_lint_budget = 6_445_000
+const none_lint_budget = 1_039_000
 
-const syntax_lint_budget = 8_199_000
+const syntax_lint_budget = 2_804_000
 
-const typed_lint_budget = 68_787_000
+const typed_lint_budget = 62_428_000
 
-const project_lint_budget = 6_647_000
+const project_lint_budget = 1_264_000
 
-const built_in_lint_budget = 80_730_000
+const built_in_lint_budget = 76_984_000
 
 const measured_passes = 3
 
