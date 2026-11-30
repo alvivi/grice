@@ -10,7 +10,7 @@ error[grice/invalid-config]: Unknown key in `gleam.toml`
 keys of `[tools.grice]` are `include`, `exclude`, `ignore` and
 `suppression_comments`.
 
-Hint: Remove the key, or fix its spelling.
+Hint: Did you mean `include`? Remove the key, or fix its spelling.
 
 grice couldn't complete the run. Fix the problems above and run it again.
 

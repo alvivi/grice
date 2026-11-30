@@ -44,6 +44,7 @@ import grice/diagnostic.{type Diagnostic, Diagnostic}
 import grice/internal/glob.{
   type Glob, type GlobError, type ModulePattern, type Name,
 }
+import grice/internal/suggest
 import tom.{type Toml}
 
 /// The target the project is linted for. It decides which `@target`
@@ -281,11 +282,8 @@ fn parse_grice(
     value("suppression_comments", tom.Bool(True))
     |> parse_suppression_comments
   let unknown =
-    dict.drop(grice, known_keys)
-    |> dict.keys
-    |> list.sort(string.compare)
-    |> list.map(fn(key) {
-      unknown_key(quoted("tools.grice." <> key), grice_keys)
+    unknown_keys(grice, known_keys, grice_keys, fn(key) {
+      quoted("tools.grice." <> key)
     })
   case package, include, exclude, ignore, suppression_comments, unknown {
     Ok(Package(target:, name:, internal_modules:, application_start_module:)),
@@ -460,12 +458,7 @@ fn parse_ignore_entry(
     })
   let reason = entry_key(entry, index, "reason", None, parse_reason)
   let unknown =
-    dict.drop(entry, ignore_keys)
-    |> dict.keys
-    |> list.sort(string.compare)
-    |> list.map(fn(key) {
-      unknown_key(ignore_key(index, key), ignore_keys_sentence)
-    })
+    unknown_keys(entry, ignore_keys, ignore_keys_sentence, ignore_key(index, _))
   case paths, definitions, rules, reason, unknown {
     Ok(paths), Ok(definitions), Ok(rules), Ok(reason), [] ->
       Ok(Ignore(paths:, definitions:, rules:, reason:))
@@ -568,6 +561,27 @@ fn parse_patterns(
   })
 }
 
+// A problem for each key of `table` that isn't one of `keys`, in
+// alphabetical order, each named by `subject` and with `sentence`, which
+// lists `keys`. The hint suggests only a key `table` doesn't set, since
+// setting a key twice isn't valid TOML.
+fn unknown_keys(
+  table: Dict(String, Toml),
+  keys: List(String),
+  sentence: String,
+  subject: fn(String) -> String,
+) -> List(Diagnostic) {
+  // A key written with a `\` may be any key, so then none is suggested.
+  let unset = case list.any(dict.keys(table), string.contains(_, "\\")) {
+    True -> []
+    False -> list.filter(keys, fn(key) { !dict.has_key(table, key) })
+  }
+  dict.drop(table, keys)
+  |> dict.keys
+  |> list.sort(string.compare)
+  |> list.map(fn(key) { unknown_key(subject(key), key, sentence, unset) })
+}
+
 fn quoted(key: String) -> String {
   "`" <> key <> "`"
 }
@@ -603,6 +617,8 @@ const ignore_hint =
 const module_pattern_hint =
   "`*` matches any run of characters and `?` any one character, `/` included in both. A pattern the compiler rejects, such as `app/[`, needs fixing first. Of those it accepts, the compiler reads these the same way on the module names each can match: `x/*` for `x/**`, `x` and `*/x` for `**/x`, `a/b` and `a/*/b` for `a/**/b`, and `a/x` and `a/y` for `a/{x,y}` or `a/[xy]`. For any other pattern it accepts, list by name the modules it treats as internal today: under `src/`, the ones missing from the Modules list of the pages a successful `gleam docs build` writes, and under `test/` and `dev/`, which the documentation never shows, the ones the pattern matches. That keeps today's set, but not the modules added later. If there are none, write `internal_modules = []`, since removing the key brings back the default."
 
+const targets = ["erlang", "javascript"]
+
 const grice_keys =
   "The keys of `[tools.grice]` are `include`, `exclude`, `ignore` and `suppression_comments`."
 
@@ -619,15 +635,25 @@ fn syntax_error(error: tom.ParseError) -> Diagnostic {
   )
 }
 
-// `keys` is the sentence that lists the keys of the table.
-fn unknown_key(subject: String, keys: String) -> Diagnostic {
+// `key` is the key as written, `keys` the sentence that lists the keys of
+// the table, and `unset` the keys it could be a misspelling of.
+fn unknown_key(
+  subject: String,
+  key: String,
+  keys: String,
+  unset: List(String),
+) -> Diagnostic {
   diagnostic(
     title: "Unknown key in `gleam.toml`",
     message: "`gleam.toml` sets "
       <> subject
       <> ", which grice doesn't read. "
       <> keys,
-    hint: Some("Remove the key, or fix its spelling."),
+    hint: Some(suggest.hint(
+      "Remove the key, or fix its spelling.",
+      for: key,
+      among: unset,
+    )),
   )
 }
 
@@ -696,7 +722,7 @@ fn unknown_target(target: String) -> Diagnostic {
     message: "`target` in `gleam.toml` is `"
       <> target
       <> "`, but the targets are `erlang` and `javascript`.",
-    hint: None,
+    hint: option.from_result(suggest.question(for: target, among: targets)),
   )
 }
 
