@@ -34,8 +34,7 @@ import gleam/pair
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
-import glexer
-import glexer/token.{type Token}
+import grice/internal/comments
 import grice/internal/config
 import grice/internal/line_index.{type LineIndex}
 import grice/internal/loader
@@ -169,8 +168,8 @@ pub fn is_internal_type(
 /// The facts of a loaded module of `project`, with what girard found for it
 /// when a rule asked for types, or an error when it doesn't parse, which
 /// the loader has already reported for a linted module. Its comments are
-/// read here, so only modules that get facts are lexed for them. `linted`
-/// says whether it's in the lint set.
+/// read here, so only modules that get facts are scanned for them.
+/// `linted` says whether it's in the lint set.
 @internal
 pub fn new(
   module: loader.Module,
@@ -286,10 +285,10 @@ pub fn definitions(module: glance.Module) -> List(#(String, glance.Span)) {
 
 // Comments
 //
-// glance keeps no comments, so they're read with glexer, the lexer glance
-// itself uses, which knows that a `//` inside a string isn't one. A
-// comment inside a definition left out for the other target is left out
-// with it, as rules never see that code.
+// glance keeps no comments, so they're found by `grice/internal/comments`,
+// which reads them as glexer, the lexer glance uses, does: a `//` inside a
+// string isn't one. A comment inside a definition left out for the other
+// target is left out with it, as rules never see that code.
 
 /// A comment in the module's source.
 pub type Comment {
@@ -327,32 +326,27 @@ fn read_comments(
   source: LineIndex,
   dropped: List(glance.Span),
 ) -> List(Comment) {
-  let units = line_index.units(source)
-  use #(token, glexer.Position(byte_offset: start)) <- list.filter_map(
-    glexer.new(line_index.source(source))
-    |> glexer.discard_whitespace
-    |> glexer.lex,
+  // What glance counts on this target. For a source that's all ASCII on
+  // JavaScript, that's the same numbers as bytes, which take an encoding
+  // to count there.
+  let units = line_index.tree_units()
+  use comments.Found(kind:, start:, marker:, text:) <- list.filter_map(
+    comments.scan(line_index.source(source), units),
   )
-  use #(kind, marker, text) <- result.try(comment_token(token))
   use <- bool.guard(
     when: list.any(dropped, fn(span) { span.start <= start && start < span.end }),
     return: Error(Nil),
   )
-  // glexer gives an offset in glance's units and the text after the
+  // The scan gives an offset in glance's units and the text after the
   // marker, without the `\r` of a CRLF line ending, so the end is counted
   // in those units too.
   let end = start + marker + line_index.length(text, in: units)
-  Ok(Comment(kind:, span: glance.Span(start, end), text:))
-}
-
-// A comment token's kind, the length of its marker and its text.
-fn comment_token(token: Token) -> Result(#(CommentKind, Int, String), Nil) {
-  case token {
-    token.CommentNormal(text) -> Ok(#(Regular, 2, text))
-    token.CommentDoc(text) -> Ok(#(Doc, 3, text))
-    token.CommentModule(text) -> Ok(#(ModuleDoc, 4, text))
-    _ -> Error(Nil)
+  let kind = case kind {
+    comments.Regular -> Regular
+    comments.Doc -> Doc
+    comments.ModuleDoc -> ModuleDoc
   }
+  Ok(Comment(kind:, span: glance.Span(start, end), text:))
 }
 
 // The span of each top-level definition of `module`, imports included,
