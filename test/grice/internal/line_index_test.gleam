@@ -1,10 +1,11 @@
-//// Tests for the line index: line counts, positions, line ranges and span
-//// checks, in that order, then turning glance's offsets into bytes, and
-//// decoding. Sources with `\r` are written as string literals with
-//// escapes, because the repository forces LF line endings on committed
-//// files.
+//// Tests for the line index: line starts and counts, positions, line
+//// ranges and span checks, in that order, then turning glance's offsets
+//// into bytes, and decoding. Sources with `\r` are written as string
+//// literals with escapes, because the repository forces LF line endings
+//// on committed files.
 
 import glance
+import gleam/bit_array
 import gleam/list
 import gleam/string
 import grice/diagnostic.{Span}
@@ -12,10 +13,22 @@ import grice/internal/line_index.{
   OutOfBounds, Position, Reversed, SplitsCodepoint, SplitsLineEnding,
 }
 
-// Line counts
+// Line starts and counts
 //
 // A line starts at byte 0 and after every `\n`, so a trailing newline adds
 // an empty last line, as the compiler's diagnostics count them.
+
+pub fn line_starts_are_zero_and_the_byte_after_each_newline_test() {
+  let starts = fn(source) {
+    line_index.line_starts(bit_array.from_string(source))
+  }
+  assert starts("") == [0]
+  assert starts("a") == [0]
+  assert starts("a\n") == [0, 2]
+  assert starts("\n\n") == [0, 1, 2]
+  assert starts("a\r\nb\r\n") == [0, 3, 6]
+  assert starts("é€\n🙂") == [0, 6]
+}
 
 pub fn line_count_empty_source_is_one_test() {
   assert line_index.line_count(line_index.new("")) == 1
@@ -372,4 +385,39 @@ pub fn length_counts_the_units_given_test() {
 pub fn decode_takes_empty_input_and_rejects_bytes_that_arent_utf8_test() {
   assert line_index.decode(<<>>) == Ok("")
   assert line_index.decode(<<0xFF, 0xFE>>) == Error(Nil)
+}
+
+// The runtime decodes on Erlang, and these show it agrees with the
+// standard library's check, which decoded there before.
+pub fn decode_takes_characters_of_every_length_test() {
+  assert line_index.decode(<<0x00>>) == Ok("\u{0}")
+  assert line_index.decode(<<0x61, 0xC3, 0xA9>>) == Ok("aé")
+  assert line_index.decode(<<0xE2, 0x82, 0xAC>>) == Ok("€")
+  assert line_index.decode(<<0xF0, 0x9F, 0x99, 0x82>>) == Ok("🙂")
+}
+
+pub fn decode_keeps_a_leading_byte_order_mark_test() {
+  assert line_index.decode(<<0xEF, 0xBB, 0xBF>>) == Ok("\u{FEFF}")
+  assert line_index.decode(<<0xEF, 0xBB, 0xBF, 0x61>>) == Ok("\u{FEFF}a")
+}
+
+pub fn decode_rejects_each_kind_of_invalid_sequence_test() {
+  // A lone byte that never starts a character.
+  assert line_index.decode(<<0xFF>>) == Error(Nil)
+  // A surrogate, which UTF-8 can't encode.
+  assert line_index.decode(<<0xED, 0xA0, 0x80>>) == Error(Nil)
+  // An overlong form of NUL.
+  assert line_index.decode(<<0xC0, 0x80>>) == Error(Nil)
+  // A code point above U+10FFFF.
+  assert line_index.decode(<<0xF4, 0x90, 0x80, 0x80>>) == Error(Nil)
+  // A sequence cut short.
+  assert line_index.decode(<<0xE2, 0x82>>) == Error(Nil)
+  // An invalid sequence after a leading byte order mark.
+  assert line_index.decode(<<0xEF, 0xBB, 0xBF, 0xFF>>) == Error(Nil)
+}
+
+pub fn decode_rejects_bits_that_arent_whole_bytes_test() {
+  assert line_index.decode(<<1:size(3)>>) == Error(Nil)
+  assert line_index.decode(<<0x61, 1:size(1)>>) == Error(Nil)
+  assert line_index.decode(<<0xEF, 0xBB, 0xBF, 1:size(1)>>) == Error(Nil)
 }

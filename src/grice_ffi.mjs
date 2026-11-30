@@ -26,6 +26,20 @@ export function catching_stack_overflow(run) {
   }
 }
 
+// 0, and the offset after each `\n` in `bytes`, in order. It reads the bit
+// array's buffer from its start, so `bytes` must start on a byte boundary,
+// as those from `bit_array.from_string` do.
+export function line_starts(bytes) {
+  const buffer = bytes.rawBuffer;
+  const starts = [0];
+  let at = buffer.indexOf(10);
+  while (at !== -1) {
+    starts.push(at + 1);
+    at = buffer.indexOf(10, at + 1);
+  }
+  return toList(starts);
+}
+
 // Foreign sources
 //
 // The words of a foreign source, for `grice/internal/loader`, split by the
