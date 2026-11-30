@@ -43,6 +43,7 @@ import grice/internal/config.{type Config}
 import grice/internal/line_index.{type LineIndex}
 import grice/internal/loader.{type Project}
 import grice/internal/parallel
+import grice/internal/suggest
 import grice/internal/suppress
 import grice/internal/typing.{type ModuleTypes}
 import grice/rule.{type Report, type Rule, ModuleCheck, ProjectCheck}
@@ -1039,17 +1040,33 @@ fn check_ignore(
     return: fn() { Ok(ignored_grice_code(subject, code)) },
   )
   use <- bool.guard(when: set.contains(codes, code), return: Error(Nil))
-  Ok(unknown_ignored_code(subject, code))
+  Ok(unknown_ignored_code(subject, code, codes))
 }
 
-fn unknown_ignored_code(subject: String, code: String) -> Diagnostic {
+// The codes are checked before the rule set is known to be valid, so the
+// hint suggests only a valid code that isn't grice's own.
+fn unknown_ignored_code(
+  subject: String,
+  code: String,
+  codes: Set(String),
+) -> Diagnostic {
+  let known =
+    set.to_list(codes)
+    |> list.filter(fn(known) {
+      rule.is_valid_code(known)
+      && !string.starts_with(known, rule.reserved_prefix)
+    })
   config.diagnostic(
     title: "Unknown rule in `gleam.toml`",
     message: subject
       <> " in `gleam.toml` names the rule `"
       <> code
       <> "`, but no rule of this run has that code. An ignore that names no rule silences nothing, so it's most likely a typo or a rule that was removed.",
-    hint: Some("Fix the code, or remove it from the list."),
+    hint: Some(suggest.hint(
+      "Fix the code, or remove it from the list.",
+      for: code,
+      among: known,
+    )),
   )
 }
 

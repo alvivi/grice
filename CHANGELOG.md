@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Unused ignores are reported.** A `[[tools.grice.ignore]]` entry, or a
   rule or path of one, that hides nothing is a `grice/unused-ignore` warning,
   which fails a run under `--warnings-as-errors`.
+- **Suggestions for unknown names.** When `gleam.toml` or a suppression
+  comment names a key, target or rule grice doesn't know, the hint asks
+  "Did you mean `include`?" if a known name is close.
 
 ### Changed
 

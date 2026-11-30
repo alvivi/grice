@@ -21,7 +21,7 @@ title: cli: a failed run with an invalid configuration
       "message": [
         "`gleam.toml` sets `tools.grice.includes`, which grice doesn't read. The keys of `[tools.grice]` are `include`, `exclude`, `ignore` and `suppression_comments`."
       ],
-      "hint": "Remove the key, or fix its spelling."
+      "hint": "Did you mean `include`? Remove the key, or fix its spelling."
     }
   ]
 }

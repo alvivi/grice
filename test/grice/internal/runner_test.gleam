@@ -1225,8 +1225,32 @@ pub fn an_ignored_code_must_name_a_rule_of_the_run_test() {
     == config.diagnostic(
       title: "Unknown rule in `gleam.toml`",
       message: "`rules` in entry 1 of `tools.grice.ignore` in `gleam.toml` names the rule `fixture/no-ecko`, but no rule of this run has that code. An ignore that names no rule silences nothing, so it's most likely a typo or a rule that was removed.",
-      hint: Some("Fix the code, or remove it from the list."),
+      hint: Some(
+        "Did you mean `fixture/no-echo`? Fix the code, or remove it from the list.",
+      ),
     )
+}
+
+// The hint suggests a rule of the run close to the code, as above, but not
+// one whose own code isn't valid, since the codes are checked before the
+// rule set is.
+pub fn an_unknown_ignored_code_suggests_a_rule_of_the_run_test() {
+  let hint = fn(code, rules) {
+    let toml = ignore(["src/**"], [code], "r")
+    let assert Error(problems) =
+      runner.run(support.project(toml, [#("src/app.gleam", "")], []), rules)
+    let assert [found] =
+      list.filter(problems, fn(problem) {
+        problem.title == "Unknown rule in `gleam.toml`"
+      })
+    found.hint
+  }
+  let fix = "Fix the code, or remove it from the list."
+  assert hint("fixture/missing", [fixture_rules.no_echo()]) == Some(fix)
+  assert hint("fixture/no-echo", [support.named("fixture/no_echo")])
+    == Some(fix)
+  // Nor one of grice's own codes, which the rule set may also have.
+  assert hint("gricf/no-echo", [support.named("grice/no-echo")]) == Some(fix)
 }
 
 pub fn grice_codes_cant_be_ignored_test() {

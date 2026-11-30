@@ -247,6 +247,22 @@ pub fn main() {
     == ["Unused suppression"]
 }
 
+// The hint of a suppression whose code names no rule of the run suggests
+// the closest code of the run, when one is close enough.
+pub fn an_unknown_code_in_a_suppression_suggests_a_rule_of_the_run_test() {
+  let hint = fn(code) {
+    let source =
+      "pub fn main() {\n  // grice-ignore " <> code <> ": why\n  1\n}\n"
+    let assert [warning] = apply("", source, [], codes)
+    assert warning.code == "grice/unused-suppression"
+    warning.hint
+  }
+  let fix = "Fix the suppression, or remove it. " <> syntax_hint
+  assert hint("fixture/no-ecko")
+    == Some("Did you mean `fixture/no-echo`? " <> fix)
+  assert hint("fixture/missing") == Some(fix)
+}
+
 // Turned off
 
 // Ignores still apply.
@@ -440,6 +456,9 @@ pub fn ignores_and_suppressions_count_alike_test() {
 // Helpers
 
 const codes = ["fixture/no-echo", "fixture/other", "fixture/third"]
+
+const syntax_hint =
+  "Write `// grice-ignore <rule code>: <reason>` on its own line, above the code it covers, or `// grice-ignore-file <rule code>: <reason>` before the module's first line of code to cover the whole module."
 
 // What's left of a `fixture/no-echo` diagnostic on line 3 with `directive`
 // on the line above it.

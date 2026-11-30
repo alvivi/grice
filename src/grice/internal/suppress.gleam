@@ -39,6 +39,7 @@ import grice/facts.{type Comment, type ModuleFacts, type Syntax}
 import grice/internal/config.{type Config, type Ignore}
 import grice/internal/glob
 import grice/internal/line_index.{type LineIndex}
+import grice/internal/suggest
 import grice/rule
 
 /// Whether `apply` checks the ignores for what hid nothing.
@@ -522,7 +523,7 @@ fn unused_text(
       "This suppression names `"
         <> code
         <> "`, but no rule of this run has that code, so it hides nothing. It's most likely a typo, a rule that was removed, or a rule of another rule set.",
-      hint,
+      suggest.hint(hint, for: code, among: set.to_list(codes)),
     )
   }
 }

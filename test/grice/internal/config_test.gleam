@@ -183,7 +183,7 @@ fn summary(
 pub fn parse_rejects_an_unknown_key_test() {
   assert problems("[tools.grice]\nincludes = [\"src/\"]\n")
     == [
-      "Unknown key in `gleam.toml`: `gleam.toml` sets `tools.grice.includes`, which grice doesn't read. The keys of `[tools.grice]` are `include`, `exclude`, `ignore` and `suppression_comments`. Hint: Remove the key, or fix its spelling.",
+      "Unknown key in `gleam.toml`: `gleam.toml` sets `tools.grice.includes`, which grice doesn't read. The keys of `[tools.grice]` are `include`, `exclude`, `ignore` and `suppression_comments`. Hint: Did you mean `include`? Remove the key, or fix its spelling.",
     ]
 }
 
@@ -544,6 +544,54 @@ path = \"src\"
       unknown("path"),
       unknown("rule"),
     ]
+}
+
+// Suggestions
+//
+// The hint of an unknown key or target leads with the closest name grice
+// reads, when one is close enough.
+
+const remove_key = "Remove the key, or fix its spelling."
+
+// The close case, `includes`, is `parse_rejects_an_unknown_key_test`.
+pub fn an_unknown_key_of_tools_grice_suggests_a_key_test() {
+  assert hint("[tools.grice]\ncolour = true\n") == Some(remove_key)
+  // Keys compare as written.
+  assert hint("[tools.grice]\nInclude = [\"src/\"]\n")
+    == Some("Did you mean `include`? " <> remove_key)
+  // Fixing `includes` to `include` would set the key twice.
+  assert hint("[tools.grice]\ninclude = [\"src/\"]\nincludes = [\"src/\"]\n")
+    == Some(remove_key)
+  // The escaped key, itself unknown, may be `include`.
+  let assert Error(problems) =
+    config.parse(
+      "[tools.grice]\n\"incl\\u0075de\" = [\"src/\"]\nincludes = [\"src/\"]\n",
+    )
+  assert list.map(problems, fn(found) { found.hint })
+    == [Some(remove_key), Some(remove_key)]
+}
+
+pub fn an_unknown_key_of_an_ignore_suggests_a_key_test() {
+  let entry =
+    "[[tools.grice.ignore]]\npaths = [\"src\"]\nrules = [\"a/b\"]\nreason = \"r\"\n"
+  assert hint(entry <> "definition = [\"main\"]\n")
+    == Some("Did you mean `definitions`? " <> remove_key)
+  assert hint(entry <> "comment = \"r\"\n") == Some(remove_key)
+  // Each key the entry sets is left out.
+  assert hint(entry <> "definitions = [\"main\"]\ndefinition = [\"main\"]\n")
+    == Some(remove_key)
+}
+
+// The target has no hint without a suggestion.
+pub fn an_unknown_target_suggests_a_target_test() {
+  assert hint("target = \"javascipt\"\n") == Some("Did you mean `javascript`?")
+  assert hint("target = \"wasm\"\n") == None
+}
+
+// The hint of the only problem of `toml`.
+fn hint(toml: String) -> Option(String) {
+  let assert Error([found]) = config.parse(toml)
+  found.hint
 }
 
 const glob_hint =
