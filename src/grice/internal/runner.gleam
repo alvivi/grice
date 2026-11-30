@@ -15,7 +15,7 @@
 //// a diagnostic, so a rule with a bad span is reported on its own and
 //// every other finding still comes through. What the ignores in
 //// `gleam.toml` and the suppression comments in the source hide is then
-//// dropped, and each suppression that hid nothing is reported.
+//// dropped, and each suppression or ignore that hid nothing is reported.
 ////
 //// A run also says how much of the lint set it covered, and every gap in
 //// that coverage is a diagnostic.
@@ -51,9 +51,9 @@ import grice/rule.{type Report, type Rule, ModuleCheck, ProjectCheck}
 pub type Linted {
   Linted(
     /// Every diagnostic of the run that isn't hidden, the project's parse
-    /// errors, the coverage notes and the warnings about suppressions
-    /// included: first those with no location, in the order they were
-    /// made, then the rest by path, start, end and code.
+    /// errors, the coverage notes and the warnings about suppressions and
+    /// ignores included: first those with no location, in the order they
+    /// were made, then the rest by path, start, end and code.
     diagnostics: List(Diagnostic),
     coverage: Coverage,
     /// How many rule diagnostics the ignores and suppressions hid. Each
@@ -259,28 +259,72 @@ fn lint(
       #([gap], [note])
     }
   }
-  let #(diagnostics, hidden) =
-    [
+  let skipped = case incomplete {
+    [] -> set.new()
+    [_, ..] -> set.from_list(list.map(whole, rule.code))
+  }
+  let unparsed = unparsed_modules(project)
+  let reported =
+    list.flatten([
       project.diagnostics,
       notes,
       project_notes,
       from_module_rules,
       from_project_rules,
-    ]
-    |> list.flatten
-    |> suppress.apply(linted, project.config, codes, skipped: case incomplete {
-      [] -> set.new()
-      [_, ..] -> set.from_list(list.map(whole, rule.code))
-    })
+    ])
+  let check =
+    ignore_check(project, rules, linted, unparsed, reported, type_gaps, skipped)
+  let #(diagnostics, hidden) =
+    suppress.apply(reported, linted, project.config, codes, skipped:, check:)
   let diagnostics = list.sort(diagnostics, compare)
   let coverage =
     Coverage(
       modules: list.length(project.lint_set),
       parsed: list.length(linted),
       types: covered,
-      gaps: list.flatten([unparsed_modules(project), type_gaps, project_gaps]),
+      gaps: list.flatten([unparsed, type_gaps, project_gaps]),
     )
   Linted(diagnostics:, coverage:, hidden:)
+}
+
+// Whether to check the ignores for what hid nothing, and what the run
+// couldn't assess. An ignore's use can't be told when a lint-set module
+// didn't parse, since a lint-set project rule's evaluation may have
+// depended on it wherever it reports, or when a report became an invalid
+// report, which no ignore can hide. Otherwise the rules the run couldn't
+// show what they'd report are unassessed: those `skipped`, which didn't
+// run, and the typed rules when the run has a type gap, since they stay
+// silent where girard has no answer.
+fn ignore_check(
+  project: Project,
+  rules: List(Rule),
+  linted: List(ModuleFacts(Syntax)),
+  unparsed: List(Gap),
+  reported: List(Diagnostic),
+  type_gaps: List(Gap),
+  skipped: Set(String),
+) -> suppress.IgnoreCheck {
+  use <- bool.guard(
+    when: project.config.ignore == [] || unparsed != [],
+    return: suppress.NoIgnoreCheck,
+  )
+  use <- bool.guard(
+    when: list.any(reported, fn(diagnostic) {
+      diagnostic.code == invalid_report_code
+    }),
+    return: suppress.NoIgnoreCheck,
+  )
+  let unassessed = case type_gaps {
+    [] -> skipped
+    [_, ..] ->
+      rules
+      |> list.filter(rule.is_typed)
+      |> list.map(rule.code)
+      |> set.from_list
+      |> set.union(skipped)
+  }
+  // Every lint-set module parsed, so the linted modules are the lint set.
+  suppress.CheckIgnores(lint_paths: list.map(linted, facts.path), unassessed:)
 }
 
 // The name of every loaded module of the project, in path order.
@@ -844,9 +888,11 @@ fn not_linted(lint_rule: Rule, name: String) -> Diagnostic {
   ])
 }
 
+const invalid_report_code = "grice/invalid-report"
+
 fn invalid_report(message: List(String)) -> Diagnostic {
   error(
-    "grice/invalid-report",
+    invalid_report_code,
     "A rule made an invalid report",
     message,
     report_hint,

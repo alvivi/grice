@@ -84,7 +84,7 @@ notice.
 | `src/grice/internal/typing.gleam` | **Exists:** girard integration: the order modules are typed in, the in-memory resolver and each module's type index |
 | `src/grice/internal/runner.gleam` | **Exists:** checking the rule set, planning which facts the rules need, running rules over the lint set and whole-project rules over every module, resolving reports, dropping what ignores and suppressions hide, and the coverage record with its notes |
 | `src/grice/internal/rules/` | **Exists:** one module per built-in rule, with its matching and its diagnostic text; `int_literal.gleam`, which reads glance's Int literals in every spelling for the rules that compare with one; and `call.gleam`, which reads a call of a module function however it's written, nested or piped, for the simplify pack |
-| `src/grice/internal/suppress.gleam` | **Exists:** applying ignores and suppression comments, and the unused- and invalid-suppression warnings |
+| `src/grice/internal/suppress.gleam` | **Exists:** applying ignores and suppression comments, the unused- and invalid-suppression warnings, and the unused-ignore warning |
 | `src/grice/internal/render/human.gleam` | **Exists:** human output in a layout modelled on the compiler's, and a run's summary and stats |
 | `src/grice/internal/render/json.gleam` | **Exists:** the JSON document, schema version 1, pretty-printed |
 | `src/grice/internal/cli.gleam` | **Exists:** the command line as a pure function: arguments, help, root discovery, exit codes and failed runs |
@@ -118,7 +118,7 @@ notice.
    and evaluate once.
 7. **Resolve and filter.** Attach rule code, severity and path to each report,
    drop what ignores and suppressions hide, and report suppressions that hid
-   nothing.
+   nothing and, where the run could tell, ignores that hid nothing.
 8. **Report.** Sort, render as human text or JSON, and exit with a code.
 
 ## Design Principles
