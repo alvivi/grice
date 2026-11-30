@@ -263,6 +263,13 @@ pub fn change_kind(facts: ModuleFacts(a)) -> ModuleFacts(b) {
   ModuleFacts(..facts, types: facts.types)
 }
 
+/// The same facts without what girard found, as if no rule had asked for
+/// types: for a rule not built with `rule.typed`, which can't ask.
+@internal
+pub fn drop_types(facts: ModuleFacts(kind)) -> ModuleFacts(kind) {
+  ModuleFacts(..facts, types: None)
+}
+
 /// The name and span of each top-level function, constant, custom type and
 /// type alias of `module`: every definition but its imports.
 @internal
