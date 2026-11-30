@@ -130,9 +130,9 @@ pub fn error(
 //
 // girard runs only when a rule needs types, and then once for all of them.
 // Facts are built once per module, with the module's types when they were
-// inferred, and shared by every rule, typed or not: for the lint set, and
-// for every other module of the project only when a rule sees the whole
-// project. A module task gets only the module's facts, which hold
+// inferred, and shared by every rule (an untyped project rule gets them
+// without the types): for the lint set, and for every other module of the
+// project only when a rule sees the whole project. A module task gets only the module's facts, which hold
 // everything its reports are resolved against. Ignores and suppressions
 // apply once every rule has reported, before the diagnostics are sorted.
 
@@ -231,6 +231,12 @@ fn lint(
     let given = case sees_whole {
       True -> viewed
       False -> linted
+    }
+    // An untyped rule can't ask for types, and girard's answers would be
+    // most of what its facts copy to the workers of its parallel map.
+    let given = case rule.is_typed(lint_rule) {
+      True -> given
+      False -> list.map(given, facts.drop_types)
     }
     use #(name, report) <- list.filter_map(run(given))
     case dict.get(by_name, name), sees_whole && set.contains(unlinted, name) {
