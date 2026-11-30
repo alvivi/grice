@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **grice runs faster.** A run takes less than half the time it did on
+  Erlang, and 10% to 40% less on Node. Its output is unchanged.
+- **grice uses more memory on Erlang.** The command line starts with a
+  larger heap: a run on a project of 37 modules peaks at 212 MiB, up from
+  163 MiB. The library API leaves its caller's heap alone.
+
 ## [0.4.0] - 2026-11-28
 
 ### Added

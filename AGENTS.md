@@ -80,6 +80,7 @@ notice.
 | `src/grice/internal/type_names.gleam` | **Exists:** what a written type name resolves to, from the module's imports and types, and the index of the project's internal types |
 | `src/grice/internal/glance_spans.gleam` | **Exists:** the workaround for glance's string ends on JavaScript (lpil/glance#47): each parsed module's tree, corrected before anything reads it |
 | `src/grice/internal/line_index.gleam` | **Exists:** byte offset to line and column, line ranges, span checks, glance's offsets to bytes, and UTF-8 decoding that keeps every byte |
+| `src/grice/internal/comments.gleam` | **Exists:** the comment scanner: each module's comments, found as glexer finds them for code glance parses, without lexing it again |
 | `src/grice/internal/typing.gleam` | **Exists:** girard integration: the order modules are typed in, the in-memory resolver and each module's type index |
 | `src/grice/internal/runner.gleam` | **Exists:** checking the rule set, planning which facts the rules need, running rules over the lint set and whole-project rules over every module, resolving reports, dropping what ignores and suppressions hide, and the coverage record with its notes |
 | `src/grice/internal/rules/` | **Exists:** one module per built-in rule, with its matching and its diagnostic text; `int_literal.gleam`, which reads glance's Int literals in every spelling for the rules that compare with one; and `call.gleam`, which reads a call of a module function however it's written, nested or piped, for the simplify pack |
@@ -90,7 +91,7 @@ notice.
 | `src/grice/internal/stats.gleam` | **Exists:** what `--stats` measures: samples, phases and counts |
 | `src/grice/internal/path.gleam` | **Exists:** paths as text: segments, relative and absolute paths, parents |
 | `src/grice/internal/parallel.gleam` | **Exists:** an order-keeping parallel map, as an Erlang FFI in `src/grice_ffi.erl`; a sequential map on JavaScript |
-| `src/grice/internal/platform.gleam` | **Exists:** arguments, environment, terminal detection, the clock, reductions on Erlang, and exit, as an Erlang FFI in `src/grice_ffi.erl` and a JavaScript one in `src/grice_ffi.mjs` |
+| `src/grice/internal/platform.gleam` | **Exists:** arguments, environment, terminal detection, the clock, reductions on Erlang, exit, and a larger heap for the command line's process on Erlang, as an Erlang FFI in `src/grice_ffi.erl` and a JavaScript one in `src/grice_ffi.mjs` |
 
 ### Pipeline
 
@@ -104,16 +105,17 @@ notice.
    When a rule is built with `rule.whole_project`, every other module under
    `src/`, `test/` and `dev/` is loaded too, and the foreign sources there
    are read only for the words that name modules and functions. Each module
-   is read, parsed with glance, lexed with glexer for comments, and given a
-   line index.
+   is read, parsed with glance, and given a line index.
 4. **Plan.** Collect the facts the enabled rules need. If none needs types,
    girard never runs.
 5. **Types.** Call girard once over the lint set and what it imports, or the
    whole project for a typed whole-project rule, passing the same parsed
    modules the rules see (so spans agree) in dependency-first order (so no
    module is inferred twice).
-6. **Run.** Module rules run in parallel per module. Project rules run a
-   per-module step in parallel, then fold the summaries and evaluate once.
+6. **Run.** Each module's facts are built, its comments scanned when it
+   parsed, before the rules run. Module rules run in parallel per module.
+   Project rules run a per-module step in parallel, then fold the summaries
+   and evaluate once.
 7. **Resolve and filter.** Attach rule code, severity and path to each report,
    drop what ignores and suppressions hide, and report suppressions that hid
    nothing.

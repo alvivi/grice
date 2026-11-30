@@ -182,7 +182,9 @@ which are no rule, a syntax rule with every hook, a typed rule that asks
 the type of every expression, and a project rule; and the built-in rules,
 the default set `gleam run -m grice` runs and the packs. Each scenario runs
 a warm-up pass and three measured passes, and the benchmark prints the
-medians of loading and linting. Every pass checks that it analysed the
+medians of loading and linting. It tunes its process's heap first, as
+`grice.run` does, so it measures the corpus with the heap the command
+line has. Every pass checks that it analysed the
 whole corpus (no diagnostic but the built-in rules' findings, so none of
 grice's own, every module parsed, every module typed in the typed
 scenarios, and the pinned module and line totals), and fails the run before
