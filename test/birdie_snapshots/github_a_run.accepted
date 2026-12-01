@@ -1,0 +1,14 @@
+---
+version: 2.0.2
+title: github: a run
+file: ./test/grice/internal/render/github_test.gleam
+test_name: a_run_test
+---
+::warning title=grice/unused-ignore%3A Unused ignore::Entry 1 of `tools.grice.ignore` in `gleam.toml` hides nothing: no diagnostic of its rules was left to hide in the files its paths match. Its path `src/old/**` matches no file grice lints. Its reason: "Printing is the point."%0A%0AHint: Remove the entry, or fix its paths or rules.
+::error file=/home/me/app/src/app.gleam,line=2,col=3,endLine=2,title=fixture/no-echo%3A Echo left in the code::This prints when it runs%0A%0A`echo` prints its value each time it runs.%0A%0AHint: Remove it once you're done debugging.
+::warning file=/home/me/app/src/app.gleam,line=2,col=3,endLine=2,title=grice_rules/no-echo%3A Leftover `echo`::This prints debug output when it runs%0A%0A`echo` is for debugging. `gleam build` accepts it, but `gleam publish` refuses a package that still has one, and an application prints it whenever this code runs.%0A%0AHint: Remove the `echo` and keep its value: write `x` for `echo x`, and drop an `echo` step from a pipeline. If this module prints on purpose, use `gleam/io` instead.%0A%0Ahttps://github.com/alvivi/grice/blob/main/docs/RULES.md#no-echo
+::notice file=/home/me/app/src/app.gleam,line=5,endLine=6,title=grice/untyped-definition%3A Can't infer the types of this definition::girard couldn't type this definition%0A%0Agirard couldn't type `skipped`: type mismatch: Int vs String. Typed rules get no answers about the code inside it, so they may miss problems there.%0A%0AHint: If `gleam build` accepts this code, it's a gap in girard, the type inference grice uses, so please report it at https://github.com/alvivi/girard/issues.
+1 error, 2 warnings and 1 note in 1 module.
+Coverage is incomplete: 1 definition in 1 module couldn't be typed, so
+typed rules didn't see all of the code.
+

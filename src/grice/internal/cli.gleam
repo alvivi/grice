@@ -26,6 +26,7 @@ import grice/coverage
 import grice/diagnostic.{type Diagnostic}
 import grice/internal/loader.{type Load, type LoadError, type Project}
 import grice/internal/path
+import grice/internal/render/github
 import grice/internal/render/human.{type RenderError}
 import grice/internal/render/json
 import grice/internal/render/sarif
@@ -110,6 +111,7 @@ type Format {
   Human(options: human.Options)
   Json
   Sarif
+  Github
 }
 
 // A run that stopped before it had a result: the root, when one was
@@ -141,6 +143,7 @@ fn run(
       ))
     JsonOutput -> Json
     SarifOutput -> Sarif
+    GithubOutput -> Github
   }
   case complete(options, environment, format, load:, rules:, sample:, start:) {
     Ok(outcome) -> outcome
@@ -204,15 +207,28 @@ fn render(
   stats: Option(Stats),
 ) -> Result(String, RenderError) {
   case format {
-    Human(options: human_options) -> {
-      use text <- result.map(human.run(project, linted, human_options))
-      text
-      <> failing_sentence(linted, options)
-      <> option.map(stats, human.stats) |> option.unwrap("")
-    }
+    Human(options: human_options) ->
+      human.run(project, linted, human_options)
+      |> result.map(closing(_, linted, options, stats))
     Json -> json.run(project, linted, stats)
     Sarif -> sarif.run(project, linted, rules, stats)
+    Github ->
+      github.run(project, linted)
+      |> result.map(closing(_, linted, options, stats))
   }
+}
+
+// What the human and the GitHub output add after the summary: the
+// failing sentence and the stats, when they apply.
+fn closing(
+  text: String,
+  linted: Linted,
+  options: Options,
+  stats: Option(Stats),
+) -> String {
+  text
+  <> failing_sentence(linted, options)
+  <> option.map(stats, human.stats) |> option.unwrap("")
 }
 
 fn failed(failure: Failure, format: Format) -> Outcome {
@@ -221,6 +237,7 @@ fn failed(failure: Failure, format: Format) -> Outcome {
       human.failure(failure.diagnostics, colour: options.colour)
     Json -> json.failure(failure.root, failure.diagnostics)
     Sarif -> sarif.failure(failure.diagnostics)
+    Github -> github.failure(failure.diagnostics)
   }
   Outcome(stdout:, stderr: "", exit_code: 2)
 }
@@ -248,7 +265,7 @@ grice.run. The `--` ends gleam's own options, so the options after it reach
 grice.
 
 Options:
-  --format <FORMAT>     human (the default), json or sarif
+  --format <FORMAT>     human (the default), json, sarif or github
   --warnings-as-errors  Fail the run when it shows a warning
   --strict              Fail the run when coverage has a gap
   --no-color            Don't colour the output
@@ -304,6 +321,7 @@ type OutputFormat {
   HumanOutput
   JsonOutput
   SarifOutput
+  GithubOutput
 }
 
 type UsageError {
@@ -411,6 +429,7 @@ fn parse_format(value: String) -> Result(OutputFormat, UsageError) {
     "human" -> Ok(HumanOutput)
     "json" -> Ok(JsonOutput)
     "sarif" -> Ok(SarifOutput)
+    "github" -> Ok(GithubOutput)
     "" -> Error(MissingFormat)
     _ -> Error(UnknownFormat(value))
   }
@@ -424,11 +443,11 @@ fn usage_error(problem: UsageError) -> String {
       <> string.inspect(argument)
       <> ": grice takes no paths"
     SecondSeparator -> "unexpected --, after the one that ends gleam's options"
-    MissingFormat -> "--format needs a value: human, json or sarif"
+    MissingFormat -> "--format needs a value: human, json, sarif or github"
     UnknownFormat(format:) ->
       "unknown format "
       <> string.inspect(format)
-      <> ": use human, json or sarif"
+      <> ": use human, json, sarif or github"
     Repeated(option:) -> option <> " is given more than once"
     MissingCode -> "--explain needs a rule code"
     NotAlone(mode:) -> mode <> " takes no other option but --help"

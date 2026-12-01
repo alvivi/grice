@@ -17,7 +17,7 @@ grice.run. The `--` ends gleam's own options, so the options after it reach
 grice.
 
 Options:
-  --format <FORMAT>     human (the default), json or sarif
+  --format <FORMAT>     human (the default), json, sarif or github
   --warnings-as-errors  Fail the run when it shows a warning
   --strict              Fail the run when coverage has a gap
   --no-color            Don't colour the output
