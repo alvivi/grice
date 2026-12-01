@@ -52,7 +52,8 @@ test_name: a_run_without_types_test
       "message": [
         "`echo` prints its value each time it runs."
       ],
-      "hint": "Remove it once you're done debugging."
+      "hint": "Remove it once you're done debugging.",
+      "url": null
     }
   ]
 }

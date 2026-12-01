@@ -108,7 +108,8 @@ test_name: a_fix_test
       "message": [
         "A made-up rule with a fix."
       ],
-      "hint": null
+      "hint": null,
+      "url": null
     }
   ]
 }

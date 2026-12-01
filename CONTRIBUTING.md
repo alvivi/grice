@@ -101,8 +101,10 @@ and a rule about what a package published to Hex offers its users goes in
   fix it. Every built-in rule reports a warning.
 - **Its function in [`src/grice/rules.gleam`](src/grice/rules.gleam),**
   with a doc comment: what it flags, a flagged and a fixed example, and a
-  link to its section of `docs/RULES.md`. Add it to its set: `default()`,
-  or a pack, `simplify()` or `library()`.
+  link to its section of `docs/RULES.md`. It returns its module's rule
+  through `documented`, which gives the rule that section as its
+  documentation URL. Add it to its set: `default()`, or a pack,
+  `simplify()` or `library()`.
 - **Its samples,** `test/grice/rules/samples/<name>_flagged.gleam` and
   `<name>_clean.gleam`: ordinary modules of public functions, importing
   only the standard library, with no warning. A rule about what other

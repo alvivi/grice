@@ -69,6 +69,7 @@
 //// }
 //// ```
 
+import gleam/string
 import grice/internal/rules/check_then_assert
 import grice/internal/rules/filter_then_length
 import grice/internal/rules/fold_plus
@@ -116,7 +117,7 @@ pub fn default() -> List(Rule) {
 /// [no-echo](https://github.com/alvivi/grice/blob/main/docs/RULES.md#no-echo)
 /// in the rule reference.
 pub fn no_echo() -> Rule {
-  no_echo.rule()
+  documented(no_echo.rule())
 }
 
 /// `grice_rules/ineffective-double-comparison`: in a chain of `&&` or of
@@ -145,7 +146,7 @@ pub fn no_echo() -> Rule {
 /// [ineffective-double-comparison](https://github.com/alvivi/grice/blob/main/docs/RULES.md#ineffective-double-comparison)
 /// in the rule reference.
 pub fn ineffective_double_comparison() -> Rule {
-  ineffective_double_comparison.rule()
+  documented(ineffective_double_comparison.rule())
 }
 
 /// `grice_rules/no-length-for-emptiness`: `string.length` or `list.length`
@@ -180,7 +181,7 @@ pub fn ineffective_double_comparison() -> Rule {
 /// [no-length-for-emptiness](https://github.com/alvivi/grice/blob/main/docs/RULES.md#no-length-for-emptiness)
 /// in the rule reference.
 pub fn no_length_for_emptiness() -> Rule {
-  no_length_for_emptiness.rule()
+  documented(no_length_for_emptiness.rule())
 }
 
 /// `grice_rules/check-then-assert`: a `Result` or an `Option` tested with
@@ -216,7 +217,7 @@ pub fn no_length_for_emptiness() -> Rule {
 /// [check-then-assert](https://github.com/alvivi/grice/blob/main/docs/RULES.md#check-then-assert)
 /// in the rule reference.
 pub fn check_then_assert() -> Rule {
-  check_then_assert.rule()
+  documented(check_then_assert.rule())
 }
 
 /// The simplify pack, an opt-in set that `gleam run -m grice` doesn't run:
@@ -259,7 +260,7 @@ pub fn simplify() -> List(Rule) {
 /// [map-then-flatten](https://github.com/alvivi/grice/blob/main/docs/RULES.md#map-then-flatten)
 /// in the rule reference.
 pub fn map_then_flatten() -> Rule {
-  map_then_flatten.rule()
+  documented(map_then_flatten.rule())
 }
 
 /// `grice_rules/list-map-then-flatten`: `list.map` then `list.flatten`,
@@ -286,7 +287,7 @@ pub fn map_then_flatten() -> Rule {
 /// [list-map-then-flatten](https://github.com/alvivi/grice/blob/main/docs/RULES.md#list-map-then-flatten)
 /// in the rule reference.
 pub fn list_map_then_flatten() -> Rule {
-  list_map_then_flatten.rule()
+  documented(list_map_then_flatten.rule())
 }
 
 /// `grice_rules/filter-then-length`: `list.filter` then `list.length`,
@@ -314,7 +315,7 @@ pub fn list_map_then_flatten() -> Rule {
 /// [filter-then-length](https://github.com/alvivi/grice/blob/main/docs/RULES.md#filter-then-length)
 /// in the rule reference.
 pub fn filter_then_length() -> Rule {
-  filter_then_length.rule()
+  documented(filter_then_length.rule())
 }
 
 /// `grice_rules/reverse-then-first`: `list.reverse` then `list.first`,
@@ -341,7 +342,7 @@ pub fn filter_then_length() -> Rule {
 /// [reverse-then-first](https://github.com/alvivi/grice/blob/main/docs/RULES.md#reverse-then-first)
 /// in the rule reference.
 pub fn reverse_then_first() -> Rule {
-  reverse_then_first.rule()
+  documented(reverse_then_first.rule())
 }
 
 /// `grice_rules/fold-plus`: a `list.fold` that sums a list of ints from 0,
@@ -374,7 +375,7 @@ pub fn reverse_then_first() -> Rule {
 /// [fold-plus](https://github.com/alvivi/grice/blob/main/docs/RULES.md#fold-plus)
 /// in the rule reference.
 pub fn fold_plus() -> Rule {
-  fold_plus.rule()
+  documented(fold_plus.rule())
 }
 
 /// The library pack, an opt-in set that `gleam run -m grice` doesn't run:
@@ -420,7 +421,7 @@ pub fn library() -> List(Rule) {
 /// [internal-type-in-public-api](https://github.com/alvivi/grice/blob/main/docs/RULES.md#internal-type-in-public-api)
 /// in the rule reference.
 pub fn internal_type_in_public_api() -> Rule {
-  internal_type_in_public_api.rule()
+  documented(internal_type_in_public_api.rule())
 }
 
 /// `grice_rules/needlessly-public-function`: a public function that isn't
@@ -448,5 +449,17 @@ pub fn internal_type_in_public_api() -> Rule {
 /// [needlessly-public-function](https://github.com/alvivi/grice/blob/main/docs/RULES.md#needlessly-public-function)
 /// in the rule reference.
 pub fn needlessly_public_function() -> Rule {
-  needlessly_public_function.rule()
+  documented(needlessly_public_function.rule())
+}
+
+const built_in_prefix = "grice_rules/"
+
+const rule_reference = "https://github.com/alvivi/grice/blob/main/docs/RULES.md#"
+
+// `built_in` with its documentation URL: its section of the rule reference
+// on the main branch, whose anchor is its code without `grice_rules/`.
+fn documented(built_in: Rule) -> Rule {
+  let name =
+    string.drop_start(rule.code(built_in), string.length(built_in_prefix))
+  rule.with_url(built_in, rule_reference <> name)
 }

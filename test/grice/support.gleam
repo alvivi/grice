@@ -293,6 +293,15 @@ fn read_sample(path: String) -> String {
   source
 }
 
+/// The documentation URL of the built-in rule with the code `code`: its
+/// section of the rule reference on the main branch, whose anchor is the
+/// code without `grice_rules/`.
+pub fn built_in_url(code: String) -> Option(String) {
+  let assert "grice_rules/" <> name = code
+    as { code <> " isn't a built-in's code" }
+  Some("https://github.com/alvivi/grice/blob/main/docs/RULES.md#" <> name)
+}
+
 /// Run `rules` over `source` as the project's `src/app.gleam`, on both
 /// targets, as `project_on_both_targets` does.
 pub fn on_both_targets(source: String, rules: List(Rule)) -> testing.Run {
@@ -546,6 +555,7 @@ fn unused_ignore(message: String, hint: String) -> Diagnostic {
     code: "grice/unused-ignore",
     severity: diagnostic.Warning,
     title: "Unused ignore",
+    url: None,
     location: None,
     message: [message],
     hint: Some(hint),
@@ -616,6 +626,7 @@ pub fn finding(
     code:,
     severity: diagnostic.Warning,
     title: "Made in a test",
+    url: None,
     location: Some(diagnostic.Location(
       path: "src/app.gleam",
       primary: diagnostic.Label(span, label),

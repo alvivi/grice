@@ -588,6 +588,7 @@ fn warning(
     code: kind.0,
     severity: diagnostic.Warning,
     title: kind.1,
+    url: None,
     location: Some(diagnostic.Location(
       path:,
       primary: diagnostic.Label(
@@ -758,6 +759,7 @@ fn ignore_warning(message: String, hint: String) -> Diagnostic {
     code: unused_ignore.0,
     severity: diagnostic.Warning,
     title: unused_ignore.1,
+    url: None,
     location: None,
     message: [message],
     hint: Some(hint),

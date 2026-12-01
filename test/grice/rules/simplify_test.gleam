@@ -20,6 +20,8 @@ pub fn simplify_has_each_rule_once_as_a_warning_test() {
       "grice_rules/reverse-then-first",
       "grice_rules/fold-plus",
     ]
+  assert list.map(rules.simplify(), rule.url)
+    == list.map(codes, support.built_in_url)
   let found =
     one_finding_each
     |> support.on_both_targets(rules.simplify())

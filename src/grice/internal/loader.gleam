@@ -758,6 +758,7 @@ fn unparsed(module: Module, error: ParseError) -> Diagnostic {
     code: "grice/parse-error",
     severity: diagnostic.Error,
     title: "Can't parse this module",
+    url: None,
     location: Some(diagnostic.Location(
       path: module.path,
       primary: label,

@@ -132,6 +132,7 @@ pub fn diagnostic(
     code: "grice/invalid-config",
     severity: diagnostic.Error,
     title:,
+    url: None,
     location: None,
     message: [message],
     hint:,

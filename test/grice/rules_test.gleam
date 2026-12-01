@@ -2,7 +2,7 @@
 //// would. Module rules come first, then the facts, target view, internal
 //// modules and types, and comments they see, then project rules. Then typed rules: the types
 //// they see, what each query answers, and why a query has no answer. Last,
-//// what a report becomes and its severity. Snapshots are titled
+//// what a report becomes, its severity and its URL. Snapshots are titled
 //// `rules: …`. Edge cases use small rules built in the test.
 
 import birdie
@@ -12,7 +12,7 @@ import gleam/bool
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import grice/diagnostic.{Diagnostic, Label}
@@ -954,6 +954,36 @@ fn severities(rules: List(Rule)) -> List(diagnostic.Severity) {
   |> testing.run(rules)
   |> testing.diagnostics
   |> list.map(fn(found) { found.severity })
+}
+
+// Documentation URL
+//
+// A rule's diagnostics carry the URL `rule.with_url` sets, and none without
+// one.
+
+pub fn rules_have_no_url_by_default_test() {
+  assert urls([fixture_rules.no_echo(), support.module_order()]) == [None, None]
+}
+
+// It reaches the diagnostics of either kind of rule.
+pub fn with_url_keeps_the_last_url_test() {
+  assert urls([
+      fixture_rules.no_echo()
+        |> rule.with_url("https://example.com/first")
+        |> rule.with_url("https://example.com/echo"),
+      support.module_order()
+        |> rule.with_url("https://example.com/first")
+        |> rule.with_url("https://example.com/order"),
+    ])
+    == [Some("https://example.com/order"), Some("https://example.com/echo")]
+}
+
+// The URL of each diagnostic of the rules run on one module with an `echo`.
+fn urls(rules: List(Rule)) -> List(Option(String)) {
+  testing.module("pub fn f() { echo 1 }\n")
+  |> testing.run(rules)
+  |> testing.diagnostics
+  |> list.map(fn(found) { found.url })
 }
 
 // Rules made in the tests

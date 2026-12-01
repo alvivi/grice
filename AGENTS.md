@@ -67,12 +67,12 @@ notice.
 |---|---|
 | `src/grice.gleam` | **Exists:** entry points: `main()`, which runs `rules.default()`, `run(rules)` for a client's own set, and the library API: `load_project`, `load_whole_project`, `lint`, `diagnostics`, `coverage` and `render` |
 | `src/grice/coverage.gleam` | **Exists:** the coverage of a run and its gaps, an incomplete whole project among them, public so tools can pattern-match on them |
-| `src/grice/rule.gleam` | **Exists:** module and project rule builders, the `typed` and `whole_project` flags, reports and severities |
+| `src/grice/rule.gleam` | **Exists:** module and project rule builders, the `typed` and `whole_project` flags, reports, severities and a rule's documentation URL |
 | `src/grice/rules.gleam` | **Exists:** the built-in rules: `default()`, the set `main()` runs, `simplify()` and `library()`, the opt-in packs, and one function per rule |
 | `src/grice/facts.gleam` | **Exists:** per-module facts: name, path, source, imports, comments, the project's target and the syntax tree as compiled for it, which of the project's modules and types are internal, whether the module is linted, and for typed rules the type queries and the `Unknown` type |
 | `src/grice/types.gleam` | Type predicates over girard's `Type` |
 | `src/grice/visit.gleam` | **Exists:** the glance syntax tree walk, in source order, with a hook per kind of node |
-| `src/grice/diagnostic.gleam` | **Exists:** the diagnostic model (`Diagnostic`, `Severity`, `Location`, `Label`, `Span`, `Fix`, `Edit`). Planned: report, label and fix builders |
+| `src/grice/diagnostic.gleam` | **Exists:** the diagnostic model (`Diagnostic`, with its rule's documentation `url`, `Severity`, `Location`, `Label`, `Span`, `Fix`, `Edit`). Planned: report, label and fix builders |
 | `src/grice/testing.gleam` | **Exists:** the testing kit for rule authors: fixtures built in memory, with installed dependencies for typed runs, a run's render for snapshots, and assertions on its codes |
 | `src/grice/internal/glob.gleam` | **Exists:** the glob syntax of `include`, `exclude` and the `paths` of ignores, and path matching; the name patterns of their `definitions`; the module patterns of `internal_modules` |
 | `src/grice/internal/config.gleam` | **Exists:** `[tools.grice]`, `target`, `name`, `internal_modules` and `[erlang]`'s `application_start_module` parsing and validation, with the `[[tools.grice.ignore]]` entries and the `suppression_comments` switch |

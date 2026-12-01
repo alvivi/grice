@@ -551,6 +551,7 @@ fn found(
     code:,
     severity: diagnostic.Warning,
     title: "Made in a test",
+    url: None,
     location: Some(Location(
       path: "src/app.gleam",
       primary: Label(span, "found"),

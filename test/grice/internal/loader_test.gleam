@@ -81,6 +81,7 @@ pub fn load_rejects_an_include_that_matches_nothing_test() {
       code: "grice/invalid-config",
       severity: diagnostic.Error,
       title: "An `include` matches no module",
+      url: None,
       location: None,
       message: [
         "`tools.grice.include` in `gleam.toml` holds `tset/`, which matches no module under `src/`, `test/` or `dev/`. An `include` says what to lint, so one that selects nothing is most likely a typo or a stale path.",
