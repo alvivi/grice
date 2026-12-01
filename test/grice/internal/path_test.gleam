@@ -24,6 +24,9 @@ pub fn absolute_paths_keep_parent_segments_test() {
   assert path.absolute("./app/.", in: "/home/me") == "/home/me/app"
   assert path.absolute("link/../app", in: "/home/me") == "/home/me/link/../app"
   assert path.absolute("app", in: "/") == "/app"
+  // A segment may start with a combining accent, on either target.
+  assert path.absolute("\u{301}b//\u{301}c", in: "/a/./\u{301}")
+    == "/a/\u{301}/\u{301}b/\u{301}c"
 }
 
 pub fn parents_end_at_the_root_test() {

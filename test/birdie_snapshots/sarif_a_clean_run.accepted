@@ -1,0 +1,47 @@
+---
+version: 2.0.2
+title: sarif: a clean run
+file: ./test/grice/internal/render/sarif_test.gleam
+test_name: a_clean_run_test
+---
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "grice",
+          "informationUri": "https://github.com/alvivi/grice",
+          "rules": [
+            {
+              "id": "grice_rules/no-echo",
+              "shortDescription": {
+                "text": "Leftover `echo`"
+              },
+              "fullDescription": {
+                "text": "An `echo` left outside `test/` and `dev/`."
+              },
+              "help": {
+                "text": "An `echo` left outside `test/` and `dev/`.\n\nhttps://github.com/alvivi/grice/blob/main/docs/RULES.md#no-echo"
+              },
+              "helpUri": "https://github.com/alvivi/grice/blob/main/docs/RULES.md#no-echo",
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "toolExecutionNotifications": []
+        }
+      ],
+      "columnKind": "unicodeCodePoints",
+      "results": []
+    }
+  ]
+}
+

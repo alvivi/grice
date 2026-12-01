@@ -214,6 +214,7 @@ large module or very deeply nested code can run grice out of stack there.
 |---|---|
 | `--format human` | Diagnostics and a summary, for a person. The default. |
 | `--format json` | One JSON document, for tools. See [JSON output](https://github.com/alvivi/grice/blob/main/docs/JSON.md). |
+| `--format sarif` | A SARIF log, for GitHub code scanning. See [Running grice in CI](https://github.com/alvivi/grice/blob/main/docs/CI.md). |
 | `--warnings-as-errors` | Fail the run when it shows a warning. Severities print unchanged. |
 | `--strict` | Fail the run when its coverage has a gap: code grice couldn't parse or type. |
 | `--no-color` | Don't colour the output. It's coloured only on a terminal, and never when `NO_COLOR` is set to a non-empty value. |

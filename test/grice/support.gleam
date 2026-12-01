@@ -638,6 +638,20 @@ pub fn finding(
   )
 }
 
+/// A run over a project at `root` whose only module, `src/app.gleam`,
+/// holds `source`, which needn't parse, with `diagnostics` as what it
+/// found, ready to render.
+pub fn run_showing(
+  root: String,
+  source: String,
+  diagnostics: List(Diagnostic),
+) -> #(Project, Linted) {
+  let project =
+    loader.Project(..project("", [#("src/app.gleam", source)], []), root:)
+  let assert Ok(linted) = runner.run(project, [])
+  #(project, runner.Linted(..linted, diagnostics:))
+}
+
 // Where the first `needle` in `source` starts and ends, counted by
 // `length`.
 fn locate(

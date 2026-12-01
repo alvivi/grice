@@ -1,0 +1,267 @@
+---
+version: 2.0.2
+title: sarif: a completed run
+file: ./test/grice/internal/render/sarif_test.gleam
+test_name: a_completed_run_test
+---
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "grice",
+          "informationUri": "https://github.com/alvivi/grice",
+          "rules": [
+            {
+              "id": "grice_rules/no-echo",
+              "shortDescription": {
+                "text": "Leftover `echo`"
+              },
+              "fullDescription": {
+                "text": "An `echo` left outside `test/` and `dev/`."
+              },
+              "help": {
+                "text": "An `echo` left outside `test/` and `dev/`.\n\nhttps://github.com/alvivi/grice/blob/main/docs/RULES.md#no-echo"
+              },
+              "helpUri": "https://github.com/alvivi/grice/blob/main/docs/RULES.md#no-echo",
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "fixture/pair",
+              "shortDescription": {
+                "text": "Made in a test"
+              },
+              "fullDescription": {
+                "text": "Made in a test"
+              },
+              "help": {
+                "text": "Made in a test"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "fixture/no-echo",
+              "shortDescription": {
+                "text": "Echo left in the code"
+              },
+              "fullDescription": {
+                "text": "Echo left in the code"
+              },
+              "help": {
+                "text": "Echo left in the code"
+              },
+              "defaultConfiguration": {
+                "level": "note"
+              }
+            },
+            {
+              "id": "fixture/discarded-result",
+              "shortDescription": {
+                "text": "Result discarded"
+              },
+              "fullDescription": {
+                "text": "Result discarded"
+              },
+              "help": {
+                "text": "Result discarded"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "grice/unused-suppression",
+              "shortDescription": {
+                "text": "Unused suppression"
+              },
+              "fullDescription": {
+                "text": "Unused suppression"
+              },
+              "help": {
+                "text": "Unused suppression"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": false,
+          "toolExecutionNotifications": [
+            {
+              "level": "warning",
+              "message": {
+                "text": "Unused ignore\n\nEntry 1 of `tools.grice.ignore` in `gleam.toml` hides nothing: no diagnostic of its rules was left to hide in the files its paths match. Its path `src/old/**` matches no file grice lints. Its reason: \"Printing is the point.\"\n\nHint: Remove the entry, or fix its paths or rules."
+              },
+              "descriptor": {
+                "id": "grice/unused-ignore"
+              }
+            },
+            {
+              "level": "note",
+              "message": {
+                "text": "Can't infer the types of this definition\n\ngirard couldn't type this definition\n\ngirard couldn't type `skipped`: type mismatch: Int vs String. Typed rules get no answers about the code inside it, so they may miss problems there.\n\nHint: If `gleam build` accepts this code, it's a gap in girard, the type inference grice uses, so please report it at https://github.com/alvivi/girard/issues."
+              },
+              "descriptor": {
+                "id": "grice/untyped-definition"
+              },
+              "locations": [
+                {
+                  "physicalLocation": {
+                    "artifactLocation": {
+                      "uri": "file:///home/me/app/src/app.gleam"
+                    },
+                    "region": {
+                      "startLine": 10,
+                      "startColumn": 1,
+                      "endLine": 12,
+                      "endColumn": 2
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "columnKind": "unicodeCodePoints",
+      "results": [
+        {
+          "ruleId": "fixture/no-echo",
+          "ruleIndex": 2,
+          "level": "note",
+          "message": {
+            "text": "This prints when it runs\n\n`echo` prints its value each time it runs.\n\nHint: Remove it once you're done debugging."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///home/me/app/src/app.gleam"
+                },
+                "region": {
+                  "startLine": 2,
+                  "startColumn": 3,
+                  "endLine": 2,
+                  "endColumn": 9
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "grice_rules/no-echo",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "This prints debug output when it runs\n\n`echo` is for debugging. `gleam build` accepts it, but `gleam publish` refuses a package that still has one, and an application prints it whenever this code runs.\n\nHint: Remove the `echo` and keep its value: write `x` for `echo x`, and drop an `echo` step from a pipeline. If this module prints on purpose, use `gleam/io` instead."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///home/me/app/src/app.gleam"
+                },
+                "region": {
+                  "startLine": 2,
+                  "startColumn": 3,
+                  "endLine": 2,
+                  "endColumn": 9
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "grice/unused-suppression",
+          "ruleIndex": 4,
+          "level": "warning",
+          "message": {
+            "text": "This hides nothing\n\nThis suppression hides nothing: no diagnostic of the rule `fixture/no-echo` is left to hide on line 6, the next line of code.\n\nHint: Fix the suppression, or remove it. Write `// grice-ignore <rule code>: <reason>` on its own line, above the code it covers, or `// grice-ignore-file <rule code>: <reason>` before the module's first line of code to cover the whole module."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///home/me/app/src/app.gleam"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 1,
+                  "endLine": 5,
+                  "endColumn": 54
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "fixture/pair",
+          "ruleIndex": 1,
+          "level": "warning",
+          "message": {
+            "text": "This builds a pair\n\nA made-up rule with secondary labels."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///home/me/app/src/app.gleam"
+                },
+                "region": {
+                  "startLine": 15,
+                  "startColumn": 3,
+                  "endLine": 15,
+                  "endColumn": 17
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "id": 1,
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///home/me/app/src/app.gleam"
+                },
+                "region": {
+                  "startLine": 14,
+                  "startColumn": 13,
+                  "endLine": 14,
+                  "endColumn": 17
+                }
+              },
+              "message": {
+                "text": "Its first item"
+              }
+            },
+            {
+              "id": 2,
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///home/me/app/src/app.gleam"
+                },
+                "region": {
+                  "startLine": 14,
+                  "startColumn": 19,
+                  "endLine": 14,
+                  "endColumn": 24
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+

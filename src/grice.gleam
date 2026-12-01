@@ -55,6 +55,7 @@ import grice/internal/path
 import grice/internal/platform
 import grice/internal/render/human
 import grice/internal/render/json
+import grice/internal/render/sarif
 import grice/internal/runner
 import grice/rule.{type Rule}
 import grice/rules
@@ -200,7 +201,7 @@ fn absolute_root(root: String) -> Result(String, LoadError) {
 
 /// What a run found in a project.
 pub opaque type Linted {
-  Linted(project: loader.Project, linted: runner.Linted)
+  Linted(project: loader.Project, linted: runner.Linted, rules: List(Rule))
 }
 
 /// Run `rules` over `project`.
@@ -214,7 +215,7 @@ pub fn lint(
   rules: List(Rule),
 ) -> Result(Linted, List(Diagnostic)) {
   runner.run(project.project, rules)
-  |> result.map(Linted(project: project.project, linted: _))
+  |> result.map(Linted(project: project.project, linted: _, rules:))
 }
 
 /// Every diagnostic the run shows: what the rules reported that no ignore
@@ -247,6 +248,11 @@ pub type Format {
   /// The JSON document, schema version 1, as `--format json` prints it
   /// without `--stats`. Its paths are relative to the absolute `root`.
   Json
+  /// The SARIF 2.1.0 log, as `--format sarif` prints it without `--stats`.
+  /// Its paths are absolute `file://` URIs, so the project's root must
+  /// hold no `..`, which a file URI can't and which isn't resolved: with
+  /// one, the log isn't valid SARIF.
+  Sarif
 }
 
 /// Render what a run found.
@@ -263,6 +269,7 @@ pub fn render(linted: Linted, format format: Format) -> String {
         human.Options(colour:, directory:),
       )
     Json -> json.run(linted.project, linted.linted, None)
+    Sarif -> sarif.run(linted.project, linted.linted, linted.rules, None)
   }
   case rendered {
     Ok(text) -> text

@@ -33,19 +33,19 @@ error: unexpected --, after the one that ends gleam's options
 Run with --help to see the options.
 
 ["--format"]
-error: --format needs a value: human or json
+error: --format needs a value: human, json or sarif
 Run with --help to see the options.
 
 ["--format="]
-error: --format needs a value: human or json
+error: --format needs a value: human, json or sarif
 Run with --help to see the options.
 
 ["--format", "xml"]
-error: unknown format "xml": use human or json
+error: unknown format "xml": use human, json or sarif
 Run with --help to see the options.
 
 ["--format=JSON"]
-error: unknown format "JSON": use human or json
+error: unknown format "JSON": use human, json or sarif
 Run with --help to see the options.
 
 ["--strict", "--strict"]

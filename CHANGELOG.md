@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the JSON. `rule.with_url` gives your own rules a link.
 - **Listing and explaining rules.** `--list-rules` lists the rules a run
   checks, and `--explain <code>` describes one.
+- **SARIF output.** `--format sarif` writes a log for GitHub code scanning.
+  See [Running grice in CI](https://github.com/alvivi/grice/blob/main/docs/CI.md).
 
 ### Changed
 
@@ -29,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   163 MiB. The library API leaves its caller's heap alone.
 - **`Diagnostic` has a new `url` field.** Code that builds one, or matches
   one in full without `..`, must add it.
+- **`grice.Format` has a new variant**, `Sarif`. A `case` over it with no
+  catch-all must handle it.
 
 ## [0.4.0] - 2026-11-28
 

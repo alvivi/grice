@@ -87,8 +87,9 @@ notice.
 | `src/grice/internal/suppress.gleam` | **Exists:** applying ignores and suppression comments, the unused- and invalid-suppression warnings, and the unused-ignore warning |
 | `src/grice/internal/suggest.gleam` | **Exists:** the known name closest to an unknown one, by edit distance in graphemes, for the "Did you mean" hints |
 | `src/grice/internal/render/human.gleam` | **Exists:** human output in a layout modelled on the compiler's, and a run's summary and stats |
-| `src/grice/internal/render/json.gleam` | **Exists:** the JSON document, schema version 1, pretty-printed |
-| `src/grice/internal/cli.gleam` | **Exists:** the command line as a pure function: arguments, help, root discovery, exit codes and failed runs, and `--list-rules` and `--explain`, which describe the rules without loading a project |
+| `src/grice/internal/render/json.gleam` | **Exists:** the JSON document, schema version 1, pretty-printed, with the value type and printer the SARIF log shares |
+| `src/grice/internal/render/sarif.gleam` | **Exists:** the SARIF 2.1.0 log for code scanning: the run's rules, each finding as a result, each gap and diagnostic with no location as a notification, and file URIs |
+| `src/grice/internal/cli.gleam` | **Exists:** the command line as a pure function: arguments, help, root discovery, the human, JSON and SARIF formats, exit codes and failed runs, and `--list-rules` and `--explain`, which describe the rules without loading a project |
 | `src/grice/internal/stats.gleam` | **Exists:** what `--stats` measures: samples, phases and counts |
 | `src/grice/internal/path.gleam` | **Exists:** paths as text: segments, relative and absolute paths, parents |
 | `src/grice/internal/parallel.gleam` | **Exists:** an order-keeping parallel map, as an Erlang FFI in `src/grice_ffi.erl`; a sequential map on JavaScript |
@@ -120,7 +121,7 @@ notice.
 7. **Resolve and filter.** Attach rule code, severity and path to each report,
    drop what ignores and suppressions hide, and report suppressions that hid
    nothing and, where the run could tell, ignores that hid nothing.
-8. **Report.** Sort, render as human text or JSON, and exit with a code.
+8. **Report.** Sort, render as human text, JSON or SARIF, and exit with a code.
 
 ## Design Principles
 
