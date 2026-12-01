@@ -77,6 +77,9 @@ pub fn main() -> Nil {
 /// or an option counts a warning or a coverage gap as one, and 2 when the
 /// run has no result.
 ///
+/// With `--list-rules` or `--explain`, it describes `rules`, and grice's
+/// built-in rules, instead of linting, and loads nothing.
+///
 /// It runs on Erlang and on JavaScript, with Node, whichever target
 /// `gleam run` compiles for, and lints the target `gleam.toml` names. On
 /// JavaScript the program ends with the exit code once `main` returns, so

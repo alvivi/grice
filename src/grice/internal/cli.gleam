@@ -5,11 +5,14 @@
 //// exit code, with every effect
 //// passed in: the environment as a value, the loader and the clock as
 //// functions. `grice.run` gathers them, prints the outcome and exits, and
-//// tests pass a project in memory and a clock that counts.
+//// tests pass a project in memory and a clock that counts. `--list-rules`
+//// and `--explain` load nothing, whether or not a root was found: they
+//// describe the rules `execute` is given and grice's built-in rules.
 ////
 //// The report goes to standard output, human or JSON, a failed run's
-//// included; only a usage error goes to standard error, since the format
-//// may be what's wrong.
+//// included, and so do the rule list and a rule's description. Only a usage
+//// error goes to standard error, since the format may be what's wrong, and
+//// a code `--explain` doesn't know, as a usage error does.
 
 import gleam/bool
 import gleam/dict
@@ -27,13 +30,16 @@ import grice/internal/render/human.{type RenderError}
 import grice/internal/render/json
 import grice/internal/runner.{type Linted}
 import grice/internal/stats.{type Sample, type Stats}
+import grice/internal/suggest
 import grice/rule.{type Rule}
+import grice/rules.{type Added, type Builtin, type BuiltinSet} as grice_rules
 
 // The run
 //
 // From the arguments to the outcome: a usage error or the help stop early,
-// and otherwise the project is found, loaded, linted and rendered, or the
-// run has no result and says why.
+// `--list-rules` and `--explain` describe the rules, and otherwise the
+// project is found, loaded, linted and rendered, or the run has no result
+// and says why.
 
 /// What a run reads from where it runs.
 pub type Environment {
@@ -73,6 +79,14 @@ pub fn execute(
     Ok(Help) -> Outcome(stdout: help, stderr: "", exit_code: 0)
     Ok(Run(options)) ->
       run(options, environment, load:, rules:, sample:, start:)
+    Ok(ListRules) -> {
+      use <- checked(rules)
+      Outcome(stdout: list_rules(rules), stderr: "", exit_code: 0)
+    }
+    Ok(Explain(code:)) -> {
+      use <- checked(rules)
+      explain(code, rules)
+    }
   }
 }
 
@@ -207,10 +221,12 @@ fn failed(failure: Failure, format: Format) -> Outcome {
 
 // Arguments
 //
-// Six options need no library. Each may be given once, in any order, and
+// Eight options need no library. Each may be given once, in any order, and
 // anything else is a usage error, so every accepted command means what it
-// says. Positional arguments are rejected for now: `include` and `exclude`
-// choose what's linted.
+// says. `--list-rules` and `--explain` don't lint, so they take no other
+// option but `--help`, which wins over them, as over every option, once
+// the arguments parse. Positional arguments are rejected for now:
+// `include` and `exclude` choose what's linted.
 
 const help =
   "grice, a type-aware linter for Gleam
@@ -231,12 +247,17 @@ Options:
   --strict              Fail the run when coverage has a gap
   --no-color            Don't colour the output
   --stats               Show how long loading and linting took
+  --list-rules          List the rules this run checks
+  --explain <CODE>      Describe a rule
   -h, --help            Show this help
+
+--list-rules and --explain take no other option but --help.
 
 Exit codes:
   0  No error shown
   1  An error shown, or a warning or a coverage gap an option counts as one
-  2  No result: a usage error, or the project or the rules couldn't be used
+  2  No result: a usage error, a code --explain doesn't know, or the
+     project or the rules couldn't be used
 "
 
 const defaults =
@@ -251,6 +272,16 @@ const defaults =
 type Request {
   Help
   Run(Options)
+  ListRules
+  Explain(code: String)
+}
+
+// What the options given so far ask for, besides the help: a run, or the
+// first of `--list-rules` and `--explain`.
+type Mode {
+  Lint
+  Listing
+  Explaining(code: String)
 }
 
 type Options {
@@ -275,59 +306,96 @@ type UsageError {
   MissingFormat
   UnknownFormat(format: String)
   Repeated(option: String)
+  MissingCode
+  NotAlone(mode: String)
 }
 
 fn parse(arguments: List(String)) -> Result(Request, UsageError) {
-  parse_loop(arguments, defaults, set.new())
+  parse_loop(arguments, defaults, Lint, set.new())
 }
 
 // `seen` holds the options given so far, `--help` for either of its forms.
 fn parse_loop(
   arguments: List(String),
   options: Options,
+  mode: Mode,
   seen: Set(String),
 ) -> Result(Request, UsageError) {
-  let seen_help = set.contains(seen, "--help")
   case arguments {
-    [] if seen_help -> Ok(Help)
-    [] -> Ok(Run(options))
+    [] -> request(options, mode, seen)
     [argument, ..rest] -> {
-      use #(name, options, rest) <- result.try(parse_option(
+      use #(name, options, mode, rest) <- result.try(parse_option(
         argument,
         rest,
         options,
+        mode,
       ))
       use <- bool.guard(
         when: set.contains(seen, name),
         return: Error(Repeated(name)),
       )
-      parse_loop(rest, options, set.insert(seen, name))
+      parse_loop(rest, options, mode, set.insert(seen, name))
     }
   }
 }
 
-// The option `argument` names, as its canonical name, the options it
-// sets, and the arguments after it and its value.
+// What arguments that parsed ask for: the help when it was given, and
+// otherwise `mode`, alone when it's `--list-rules` or `--explain`.
+fn request(
+  options: Options,
+  mode: Mode,
+  seen: Set(String),
+) -> Result(Request, UsageError) {
+  let alone = set.size(seen) == 1
+  case set.contains(seen, "--help"), mode {
+    True, _ -> Ok(Help)
+    False, Lint -> Ok(Run(options))
+    False, Listing if alone -> Ok(ListRules)
+    False, Explaining(code:) if alone -> Ok(Explain(code:))
+    False, Listing -> Error(NotAlone("--list-rules"))
+    False, Explaining(..) -> Error(NotAlone("--explain"))
+  }
+}
+
+// The option `argument` names, as its canonical name, the options and the
+// mode it sets, and the arguments after it and its value. Of `--list-rules`
+// and `--explain`, the first sets the mode.
 fn parse_option(
   argument: String,
   rest: List(String),
   options: Options,
-) -> Result(#(String, Options, List(String)), UsageError) {
+  mode: Mode,
+) -> Result(#(String, Options, Mode, List(String)), UsageError) {
   case argument, rest {
     "--format", [value, ..rest] | "--format=" <> value, rest -> {
       use format <- result.map(parse_format(value))
-      #("--format", Options(..options, format:), rest)
+      #("--format", Options(..options, format:), mode, rest)
     }
     "--format", [] -> Error(MissingFormat)
+    "--explain", [code, ..rest] | "--explain=" <> code, rest if code != "" ->
+      Ok(#("--explain", options, first_mode(mode, Explaining(code:)), rest))
+    "--explain", _ | "--explain=" <> _, _ -> Error(MissingCode)
+    "--list-rules", _ ->
+      Ok(#(argument, options, first_mode(mode, Listing), rest))
     "--warnings-as-errors", _ ->
-      Ok(#(argument, Options(..options, warnings_as_errors: True), rest))
-    "--strict", _ -> Ok(#(argument, Options(..options, strict: True), rest))
-    "--no-color", _ -> Ok(#(argument, Options(..options, no_color: True), rest))
-    "--stats", _ -> Ok(#(argument, Options(..options, stats: True), rest))
-    "-h", _ | "--help", _ -> Ok(#("--help", options, rest))
+      Ok(#(argument, Options(..options, warnings_as_errors: True), mode, rest))
+    "--strict", _ ->
+      Ok(#(argument, Options(..options, strict: True), mode, rest))
+    "--no-color", _ ->
+      Ok(#(argument, Options(..options, no_color: True), mode, rest))
+    "--stats", _ -> Ok(#(argument, Options(..options, stats: True), mode, rest))
+    "-h", _ | "--help", _ -> Ok(#("--help", options, mode, rest))
     "--", _ -> Error(SecondSeparator)
     "-" <> name, _ if name != "" -> Error(UnknownOption(argument))
     _, _ -> Error(Positional(argument))
+  }
+}
+
+// `mode`, unless it's still a run, then `given`.
+fn first_mode(mode: Mode, given: Mode) -> Mode {
+  case mode {
+    Lint -> given
+    Listing | Explaining(..) -> mode
   }
 }
 
@@ -352,8 +420,198 @@ fn usage_error(problem: UsageError) -> String {
     UnknownFormat(format:) ->
       "unknown format " <> string.inspect(format) <> ": use human or json"
     Repeated(option:) -> option <> " is given more than once"
+    MissingCode -> "--explain needs a rule code"
+    NotAlone(mode:) -> mode <> " takes no other option but --help"
   }
   "error: " <> what <> "\nRun with --help to see the options.\n"
+}
+
+// Rules
+//
+// `--list-rules` and `--explain` say what grice knows of the run's rules,
+// and `--explain` of the built-in rules too, without loading a project.
+// The rule set is checked first, as a run checks it.
+
+/// What `--explain` prints for the built-in `entry` when no rule of the run
+/// has its code.
+pub fn explain_built_in(entry: Builtin) -> String {
+  explanation(entry.rule, Ok(entry), in_run: False)
+}
+
+// The width of a severity's column: `warning`, the longest name, and two
+// spaces.
+const severity_width = 9
+
+// The width of the names of `--explain`'s fields: `In this run:`, the
+// longest, and a space.
+const field_width = 13
+
+// The outcome of `describe`, once the rule set is checked as a run checks
+// it. A problem fails it as a run with no result fails, with the
+// diagnostics on standard output, uncoloured, and exit code 2.
+fn checked(rules: List(Rule), describe: fn() -> Outcome) -> Outcome {
+  case runner.check_rules(rules) {
+    [] -> describe()
+    problems ->
+      failed(
+        Failure(None, problems),
+        Human(human.Options(colour: False, directory: "")),
+      )
+  }
+}
+
+// One line per rule, in the run's order, with its code, the severity it
+// reports with and its title in columns, then how many there are.
+fn list_rules(rules: List(Rule)) -> String {
+  let width =
+    list.fold(rules, 0, fn(widest, lint_rule) {
+      int.max(widest, string.length(rule.code(lint_rule)))
+    })
+    + 2
+  let lines =
+    list.map(rules, fn(lint_rule) {
+      string.pad_end(rule.code(lint_rule), to: width, with: " ")
+      <> string.pad_end(
+        human.severity_name(rule.severity(lint_rule)),
+        to: severity_width,
+        with: " ",
+      )
+      <> one_line(rule.title(lint_rule))
+      <> "\n"
+    })
+  let count = case rules {
+    [] -> "The run has no rules.\n"
+    [_, ..] ->
+      "\n"
+      <> human.plural(list.length(rules), "rule", "rules")
+      <> ". `--explain <code>` describes one.\n"
+  }
+  string.concat(lines) <> count
+}
+
+// `title` on one line: each CRLF, then each LF or CR left, becomes a space.
+fn one_line(title: String) -> String {
+  title
+  |> string.replace("\r\n", " ")
+  |> string.replace("\n", " ")
+  |> string.replace("\r", " ")
+}
+
+// What `--explain` says of the rule of the run with `code`, or else of the
+// built-in with it, or that neither exists.
+fn explain(code: String, rules: List(Rule)) -> Outcome {
+  let built_ins = grice_rules.builtins()
+  let built_in =
+    list.find(built_ins, fn(entry) { rule.code(entry.rule) == code })
+  let run_rule =
+    list.find(rules, fn(lint_rule) { rule.code(lint_rule) == code })
+  case run_rule, built_in {
+    Ok(lint_rule), _ ->
+      Outcome(
+        stdout: explanation(lint_rule, built_in, in_run: True),
+        stderr: "",
+        exit_code: 0,
+      )
+    Error(Nil), Ok(entry) ->
+      Outcome(stdout: explain_built_in(entry), stderr: "", exit_code: 0)
+    Error(Nil), Error(Nil) -> {
+      let known =
+        list.append(
+          list.map(rules, rule.code),
+          list.map(built_ins, fn(entry) { rule.code(entry.rule) }),
+        )
+      Outcome(stdout: "", stderr: unknown_code(code, known), exit_code: 2)
+    }
+  }
+}
+
+// The rule's code and title; for a rule marked as a built-in, the summary,
+// set and release of `built_in`, its catalogue entry; its severity, whether
+// it needs types, what it sees and whether the run has it; and its
+// documentation's URL when it has one.
+fn explanation(
+  lint_rule: Rule,
+  built_in: Result(Builtin, Nil),
+  in_run in_run: Bool,
+) -> String {
+  let #(summary, catalogue_fields) = case rule.origin(lint_rule), built_in {
+    rule.BuiltIn, Ok(entry) -> #([human.wrap(entry.summary)], [
+      #("Set", set_name(entry.set)),
+      #("Added in", added_name(entry.added)),
+    ])
+    rule.BuiltIn, Error(Nil) | rule.Custom, _ -> #([], [])
+  }
+  let fields =
+    list.append(catalogue_fields, [
+      #("Severity", human.severity_name(rule.severity(lint_rule))),
+      #("Types", case rule.is_typed(lint_rule) {
+        True -> "needed"
+        False -> "not needed"
+      }),
+      #("Sees", case rule.is_whole_project(lint_rule) {
+        True -> "the whole project"
+        False -> "the lint set"
+      }),
+      #("In this run", case in_run {
+        True -> "yes"
+        False -> "no"
+      }),
+    ])
+  let documentation = case rule.url(lint_rule) {
+    Some(url) -> ["Documentation:\n" <> url]
+    None -> []
+  }
+  [
+    [rule.code(lint_rule) <> ": " <> one_line(rule.title(lint_rule))],
+    summary,
+    [field_lines(fields)],
+    documentation,
+  ]
+  |> list.flatten
+  |> string.join("\n\n")
+  |> string.append("\n")
+}
+
+// Each field on a line of its own, its name and a colon, then its value
+// in a column.
+fn field_lines(fields: List(#(String, String))) -> String {
+  fields
+  |> list.map(fn(field) {
+    string.pad_end(field.0 <> ":", to: field_width, with: " ") <> field.1
+  })
+  |> string.join("\n")
+}
+
+fn set_name(set: BuiltinSet) -> String {
+  case set {
+    grice_rules.DefaultSet -> "the default set, rules.default()"
+    grice_rules.SimplifyPack -> "the simplify pack, rules.simplify()"
+    grice_rules.LibraryPack -> "the library pack, rules.library()"
+  }
+}
+
+fn added_name(added: Added) -> String {
+  case added {
+    grice_rules.AddedIn(version:) -> version
+    grice_rules.Unreleased -> "not released yet"
+  }
+}
+
+// Why `--explain` has nothing to say of `code`: it's one of grice's own
+// codes, or no rule has it, with the `known` code closest to it when one
+// is close enough.
+fn unknown_code(code: String, known: List(String)) -> String {
+  let what = case
+    string.starts_with(code, rule.reserved_prefix),
+    suggest.question(for: code, among: known)
+  {
+    True, _ ->
+      "codes starting with `grice/` are reserved for grice's own diagnostics, which aren't rules: each one's message says what it means."
+    False, Ok(question) ->
+      "no rule has the code " <> string.inspect(code) <> ". " <> question
+    False, Error(Nil) -> "no rule has the code " <> string.inspect(code) <> "."
+  }
+  "error: " <> what <> "\nRun with --list-rules to see this run's rules.\n"
 }
 
 // Failures

@@ -68,7 +68,7 @@ notice.
 | `src/grice.gleam` | **Exists:** entry points: `main()`, which runs `rules.default()`, `run(rules)` for a client's own set, and the library API: `load_project`, `load_whole_project`, `lint`, `diagnostics`, `coverage` and `render` |
 | `src/grice/coverage.gleam` | **Exists:** the coverage of a run and its gaps, an incomplete whole project among them, public so tools can pattern-match on them |
 | `src/grice/rule.gleam` | **Exists:** module and project rule builders, the `typed` and `whole_project` flags, reports, severities and a rule's documentation URL |
-| `src/grice/rules.gleam` | **Exists:** the built-in rules: `default()`, the set `main()` runs, `simplify()` and `library()`, the opt-in packs, and one function per rule |
+| `src/grice/rules.gleam` | **Exists:** the built-in rules: `default()`, the set `main()` runs, `simplify()` and `library()`, the opt-in packs, one function per rule, and the internal catalogue of built-ins (set, release added, summary) the sets and `--explain` read |
 | `src/grice/facts.gleam` | **Exists:** per-module facts: name, path, source, imports, comments, the project's target and the syntax tree as compiled for it, which of the project's modules and types are internal, whether the module is linted, and for typed rules the type queries and the `Unknown` type |
 | `src/grice/types.gleam` | Type predicates over girard's `Type` |
 | `src/grice/visit.gleam` | **Exists:** the glance syntax tree walk, in source order, with a hook per kind of node |
@@ -88,7 +88,7 @@ notice.
 | `src/grice/internal/suggest.gleam` | **Exists:** the known name closest to an unknown one, by edit distance in graphemes, for the "Did you mean" hints |
 | `src/grice/internal/render/human.gleam` | **Exists:** human output in a layout modelled on the compiler's, and a run's summary and stats |
 | `src/grice/internal/render/json.gleam` | **Exists:** the JSON document, schema version 1, pretty-printed |
-| `src/grice/internal/cli.gleam` | **Exists:** the command line as a pure function: arguments, help, root discovery, exit codes and failed runs |
+| `src/grice/internal/cli.gleam` | **Exists:** the command line as a pure function: arguments, help, root discovery, exit codes and failed runs, and `--list-rules` and `--explain`, which describe the rules without loading a project |
 | `src/grice/internal/stats.gleam` | **Exists:** what `--stats` measures: samples, phases and counts |
 | `src/grice/internal/path.gleam` | **Exists:** paths as text: segments, relative and absolute paths, parents |
 | `src/grice/internal/parallel.gleam` | **Exists:** an order-keeping parallel map, as an Erlang FFI in `src/grice_ffi.erl`; a sequential map on JavaScript |

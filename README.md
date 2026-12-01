@@ -218,10 +218,13 @@ large module or very deeply nested code can run grice out of stack there.
 | `--strict` | Fail the run when its coverage has a gap: code grice couldn't parse or type. |
 | `--no-color` | Don't colour the output. It's coloured only on a terminal, and never when `NO_COLOR` is set to a non-empty value. |
 | `--stats` | Show how long loading and linting took, in milliseconds, and on Erlang in reductions. |
+| `--list-rules` | List the rules the run checks, with their severities, without linting. |
+| `--explain <code>` | Describe a rule of the run, or any built-in rule: its severity, its docs link when it has one, and for a built-in what it flags, its set and the release that added it. |
 | `-h`, `--help` | Show the help. |
 
-Each option may be given once, and in any order. grice takes no paths:
-`include` and `exclude` in `gleam.toml` choose what it lints (see
+Each option may be given once, and in any order, but `--list-rules` and
+`--explain` stand alone, with no other option but `--help`. grice takes no
+paths: `include` and `exclude` in `gleam.toml` choose what it lints (see
 [Configuration](https://github.com/alvivi/grice/blob/main/docs/CONFIGURATION.md)).
 
 ### Exit codes
@@ -230,7 +233,7 @@ Each option may be given once, and in any order. grice takes no paths:
 |---|---|
 | 0 | No error shown. |
 | 1 | An error shown, or a warning or a coverage gap that `--warnings-as-errors` or `--strict` counts as one. Notes never fail a run. |
-| 2 | No result: a usage error, no `gleam.toml`, a project that couldn't be loaded, a rule set with problems, or an internal error. |
+| 2 | No result: a usage error, a code `--explain` doesn't know, no `gleam.toml`, a project that couldn't be loaded, a rule set with problems, or an internal error. |
 
 ### Configuration
 

@@ -587,7 +587,9 @@ fn clause(count: Int, one: String, many: String) -> Result(String, Nil) {
 }
 
 // `count` followed by the singular or plural form: "1 module", "2 modules".
-fn plural(count: Int, one: String, many: String) -> String {
+/// `count` and the noun for it, `one` for 1 and `many` otherwise, such as
+/// "1 rule" or "4 rules".
+pub fn plural(count: Int, one: String, many: String) -> String {
   int.to_string(count)
   <> " "
   <> case count {

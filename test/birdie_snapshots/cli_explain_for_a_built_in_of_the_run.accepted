@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: cli: --explain for a built-in of the run
+file: ./test/grice/internal/cli_test.gleam
+test_name: explain_a_built_in_of_the_run_test
+---
+grice_rules/no-echo: Leftover `echo`
+
+An `echo` left outside `test/` and `dev/`.
+
+Set:         the default set, rules.default()
+Added in:    0.2.0
+Severity:    warning
+Types:       not needed
+Sees:        the lint set
+In this run: yes
+
+Documentation:
+https://github.com/alvivi/grice/blob/main/docs/RULES.md#no-echo
+
