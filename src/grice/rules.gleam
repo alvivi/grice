@@ -69,6 +69,7 @@
 //// }
 //// ```
 
+import gleam/list
 import gleam/string
 import grice/internal/rules/check_then_assert
 import grice/internal/rules/filter_then_length
@@ -86,12 +87,7 @@ import grice/rule.{type Rule}
 /// The default set, which `gleam run -m grice` runs: every rule below, in
 /// the order they're listed.
 pub fn default() -> List(Rule) {
-  [
-    no_echo(),
-    ineffective_double_comparison(),
-    no_length_for_emptiness(),
-    check_then_assert(),
-  ]
+  in_set(DefaultSet)
 }
 
 /// `grice_rules/no-echo`: an `echo` left in a module outside `test/` and
@@ -227,13 +223,7 @@ pub fn check_then_assert() -> Rule {
 /// it the same way. `fold_plus` says what code also built for JavaScript
 /// can see.
 pub fn simplify() -> List(Rule) {
-  [
-    map_then_flatten(),
-    list_map_then_flatten(),
-    filter_then_length(),
-    reverse_then_first(),
-    fold_plus(),
-  ]
+  in_set(SimplifyPack)
 }
 
 /// `grice_rules/map-then-flatten`: `result.map` then `result.flatten`, or
@@ -383,7 +373,7 @@ pub fn fold_plus() -> Rule {
 /// what a package published to Hex offers its users, and reports only on
 /// the modules under `src/`, even when `include` selects `test/` or `dev/`.
 pub fn library() -> List(Rule) {
-  [internal_type_in_public_api(), needlessly_public_function()]
+  in_set(LibraryPack)
 }
 
 /// `grice_rules/internal-type-in-public-api`: a public function, constant
@@ -452,14 +442,133 @@ pub fn needlessly_public_function() -> Rule {
   documented(needlessly_public_function.rule())
 }
 
+/// A built-in rule's entry in the catalogue of built-ins.
+@internal
+pub type Builtin {
+  Builtin(
+    rule: Rule,
+    /// The one set it's in.
+    set: BuiltinSet,
+    /// The release that added it.
+    added: Added,
+    /// What it flags, in one line: its row of the rule reference's table.
+    summary: String,
+  )
+}
+
+/// The sets of built-in rules, each a function of this module.
+@internal
+pub type BuiltinSet {
+  /// `default()`.
+  DefaultSet
+  /// `simplify()`.
+  SimplifyPack
+  /// `library()`.
+  LibraryPack
+}
+
+/// When a built-in rule was added.
+@internal
+pub type Added {
+  /// The release that first shipped it, such as "0.2.0".
+  AddedIn(version: String)
+  /// Not released yet.
+  Unreleased
+}
+
+/// Every built-in rule once, in the order of the rule reference: the
+/// default set, the simplify pack, then the library pack, each in its own
+/// order.
+@internal
+pub fn builtins() -> List(Builtin) {
+  [
+    Builtin(
+      rule: no_echo(),
+      set: DefaultSet,
+      added: AddedIn("0.2.0"),
+      summary: "An `echo` left outside `test/` and `dev/`.",
+    ),
+    Builtin(
+      rule: ineffective_double_comparison(),
+      set: DefaultSet,
+      added: AddedIn("0.2.0"),
+      summary: "A comparison that the comparisons before it in its chain already decide.",
+    ),
+    Builtin(
+      rule: no_length_for_emptiness(),
+      set: DefaultSet,
+      added: AddedIn("0.2.0"),
+      summary: "`string.length` or `list.length` compared with 0 or 1 to check for emptiness.",
+    ),
+    Builtin(
+      rule: check_then_assert(),
+      set: DefaultSet,
+      added: AddedIn("0.2.0"),
+      summary: "A `Result` or an `Option` checked with a predicate, then `let assert`-ed where the check already proved its variant.",
+    ),
+    Builtin(
+      rule: map_then_flatten(),
+      set: SimplifyPack,
+      added: AddedIn("0.3.0"),
+      summary: "`result.map` then `result.flatten`, or `option.map` then `option.flatten`, for `result.try` or `option.then`.",
+    ),
+    Builtin(
+      rule: list_map_then_flatten(),
+      set: SimplifyPack,
+      added: AddedIn("0.3.0"),
+      summary: "`list.map` then `list.flatten`, for `list.flat_map`.",
+    ),
+    Builtin(
+      rule: filter_then_length(),
+      set: SimplifyPack,
+      added: AddedIn("0.3.0"),
+      summary: "`list.filter` then `list.length`, for `list.count`.",
+    ),
+    Builtin(
+      rule: reverse_then_first(),
+      set: SimplifyPack,
+      added: AddedIn("0.3.0"),
+      summary: "`list.reverse` then `list.first`, for `list.last`.",
+    ),
+    Builtin(
+      rule: fold_plus(),
+      set: SimplifyPack,
+      added: AddedIn("0.3.0"),
+      summary: "A `list.fold` that sums a list of ints from 0, for `int.sum`.",
+    ),
+    Builtin(
+      rule: internal_type_in_public_api(),
+      set: LibraryPack,
+      added: AddedIn("0.4.0"),
+      summary: "A public function, constant or constructor whose written signature names an internal type of the package.",
+    ),
+    Builtin(
+      rule: needlessly_public_function(),
+      set: LibraryPack,
+      added: AddedIn("0.4.0"),
+      summary: "A public function that isn't public API, which no other Gleam module of the project refers to.",
+    ),
+  ]
+}
+
+// The rules of the catalogue in `set`, in its order.
+fn in_set(set: BuiltinSet) -> List(Rule) {
+  builtins()
+  |> list.filter(fn(entry) { entry.set == set })
+  |> list.map(fn(entry) { entry.rule })
+}
+
 const built_in_prefix = "grice_rules/"
 
 const rule_reference = "https://github.com/alvivi/grice/blob/main/docs/RULES.md#"
 
-// `built_in` with its documentation URL: its section of the rule reference
-// on the main branch, whose anchor is its code without `grice_rules/`.
+// `built_in` marked as a built-in, with its documentation URL: its section
+// of the rule reference on the main branch, whose anchor is its code
+// without `grice_rules/`.
 fn documented(built_in: Rule) -> Rule {
   let name =
     string.drop_start(rule.code(built_in), string.length(built_in_prefix))
-  rule.with_url(built_in, rule_reference <> name)
+  built_in
+  |> rule.with_url(rule_reference <> name)
+  |> rule.built_in
 }

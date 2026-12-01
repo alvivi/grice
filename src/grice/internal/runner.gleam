@@ -909,7 +909,10 @@ fn invalid_report(message: List(String)) -> Diagnostic {
 // grice's own diagnostics. Every problem is reported, in the order of the
 // rules, then each repeated code once.
 
-fn check_rules(rules: List(Rule)) -> List(Diagnostic) {
+/// Every problem with the rule set, as a run checks it before any rule
+/// runs: a code that isn't valid or is reserved, a blank title, and a code
+/// that more than one rule has. `--list-rules` and `--explain` check it too.
+pub fn check_rules(rules: List(Rule)) -> List(Diagnostic) {
   let codes = list.map(rules, rule.code)
   let repeated =
     codes

@@ -22,10 +22,15 @@ Options:
   --strict              Fail the run when coverage has a gap
   --no-color            Don't colour the output
   --stats               Show how long loading and linting took
+  --list-rules          List the rules this run checks
+  --explain <CODE>      Describe a rule
   -h, --help            Show this help
+
+--list-rules and --explain take no other option but --help.
 
 Exit codes:
   0  No error shown
   1  An error shown, or a warning or a coverage gap an option counts as one
-  2  No result: a usage error, or the project or the rules couldn't be used
+  2  No result: a usage error, a code --explain doesn't know, or the
+     project or the rules couldn't be used
 

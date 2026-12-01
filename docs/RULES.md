@@ -89,6 +89,15 @@ A built-in's findings link to its section here, as `url` in the
 [JSON output](https://github.com/alvivi/grice/blob/main/docs/JSON.md).
 `rule.with_url` sets another link, on a built-in or a rule of your own.
 
+`--list-rules` lists the rules a run checks, with their severities, and
+`--explain <code>` describes one of them, or any built-in rule. For a
+built-in, that's what it flags, its set, the release that added it and
+its docs link, by default its section here.
+
+```sh
+gleam run -m grice -- --explain grice_rules/fold-plus
+```
+
 To turn a rule off for some files, ignore its code in `gleam.toml`, and to
 hide one finding, put a suppression comment above it. Both work for
 built-in codes as for any rule's (see

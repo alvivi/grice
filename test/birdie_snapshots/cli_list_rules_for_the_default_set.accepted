@@ -1,0 +1,13 @@
+---
+version: 2.0.2
+title: cli: --list-rules for the default set
+file: ./test/grice/internal/cli_test.gleam
+test_name: list_rules_for_the_default_set_test
+---
+grice_rules/no-echo                        warning  Leftover `echo`
+grice_rules/ineffective-double-comparison  warning  Comparison decided by an earlier one
+grice_rules/no-length-for-emptiness        warning  Length used to check for emptiness
+grice_rules/check-then-assert              warning  Check then assert
+
+4 rules. `--explain <code>` describes one.
+

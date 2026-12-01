@@ -102,9 +102,15 @@ and a rule about what a package published to Hex offers its users goes in
 - **Its function in [`src/grice/rules.gleam`](src/grice/rules.gleam),**
   with a doc comment: what it flags, a flagged and a fixed example, and a
   link to its section of `docs/RULES.md`. It returns its module's rule
-  through `documented`, which gives the rule that section as its
-  documentation URL. Add it to its set: `default()`, or a pack,
-  `simplify()` or `library()`.
+  through `documented`, which marks the rule as a built-in and gives it
+  that section as its documentation URL.
+- **Its entry in the catalogue,** `builtins()` in the same module, in the
+  order of `docs/RULES.md`: its function, its set (`DefaultSet`, or a
+  pack, `SimplifyPack` or `LibraryPack`), which puts it in `default()`,
+  `simplify()` or `library()`, `Unreleased` as the release that added it,
+  and its row of the table in `docs/RULES.md`, word for word, as its
+  summary. `--explain` prints them. The release commit turns each
+  `Unreleased` into the version it releases.
 - **Its samples,** `test/grice/rules/samples/<name>_flagged.gleam` and
   `<name>_clean.gleam`: ordinary modules of public functions, importing
   only the standard library, with no warning. A rule about what other
@@ -144,6 +150,12 @@ and a rule about what a package published to Hex offers its users goes in
   it leaves alone, and how to suppress it; and a line in the table there
   and in the README.
 - **A changelog entry,** under its set's.
+
+The docs test, [`test/grice/rules/docs_test.gleam`](test/grice/rules/docs_test.gleam),
+checks the catalogue against the rest: each built-in's section, in
+order, and its row in its set's table, its two samples, and its first
+changelog mention, its full code in backticks: under `## [Unreleased]`
+until the rule ships, then in the release its entry names.
 
 ## Corpus and benchmark
 

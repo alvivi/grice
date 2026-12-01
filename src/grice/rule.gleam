@@ -135,10 +135,10 @@ import grice/visit.{type Visitor}
 
 // Rules
 //
-// A built rule, module or project, with its code, title, severity and
-// documentation URL. What it runs is a closure over the facts, so a rule's
-// context or summary type doesn't appear in `Rule`, and one list can hold
-// any rules.
+// A built rule, module or project, with its code, title, severity,
+// documentation URL and origin. What it runs is a closure over the facts,
+// so a rule's context or summary type doesn't appear in `Rule`, and one
+// list can hold any rules.
 
 /// The prefix of grice's own diagnostic codes, which no rule may use and
 /// nothing can hide.
@@ -153,8 +153,17 @@ pub opaque type Rule {
     severity: Severity,
     typed: Bool,
     url: Option(String),
+    origin: Origin,
     check: Check,
   )
+}
+
+/// Where a rule comes from: one of grice's built-in rules, which
+/// `grice/rules` marks with `built_in`, or any other.
+@internal
+pub type Origin {
+  Custom
+  BuiltIn
 }
 
 /// What running a rule does: a module rule's reports on one module, or a
@@ -178,10 +187,18 @@ pub fn with_severity(rule: Rule, severity: Severity) -> Rule {
 }
 
 /// Set the address of the rule's documentation, a full `https` or `http`
-/// URL, which each of its diagnostics carries: the JSON's `url`. grice
-/// doesn't check it. The last URL set is the one used.
+/// URL, which each of its diagnostics carries: the JSON's `url`, and
+/// `--explain`. grice doesn't check it. The last URL set is the one used.
 pub fn with_url(rule: Rule, url: String) -> Rule {
   Rule(..rule, url: Some(url))
+}
+
+/// Mark the rule as one of grice's built-in rules, as only `grice/rules`
+/// does, so `--explain` describes it with its catalogue entry. The setters
+/// keep the mark.
+@internal
+pub fn built_in(rule: Rule) -> Rule {
+  Rule(..rule, origin: BuiltIn)
 }
 
 /// The rule's code.
@@ -196,10 +213,22 @@ pub fn title(rule: Rule) -> String {
   rule.title
 }
 
+/// The severity of the rule's diagnostics.
+@internal
+pub fn severity(rule: Rule) -> Severity {
+  rule.severity
+}
+
 /// The address of the rule's documentation, when `with_url` set one.
 @internal
 pub fn url(rule: Rule) -> Option(String) {
   rule.url
+}
+
+/// Where the rule comes from.
+@internal
+pub fn origin(rule: Rule) -> Origin {
+  rule.origin
 }
 
 /// Whether the rule was built with `typed`, so its facts need girard's
@@ -321,10 +350,18 @@ pub fn whole_project(
 
 // The rule a schema becomes once it has something to run, reporting
 // warnings until `with_severity` says otherwise, with no documentation URL
-// until `with_url` sets one.
+// until `with_url` sets one, and a custom rule unless `built_in` marks it.
 fn from_schema(schema: Schema(form, kind), check: Check) -> Rule {
   let Schema(code:, title:, typed:, ..) = schema
-  Rule(code:, title:, severity: diagnostic.Warning, typed:, url: None, check:)
+  Rule(
+    code:,
+    title:,
+    severity: diagnostic.Warning,
+    typed:,
+    url: None,
+    origin: Custom,
+    check:,
+  )
 }
 
 // Module rules

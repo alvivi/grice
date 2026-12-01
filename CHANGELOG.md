@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Did you mean `include`?" if a known name is close.
 - **Links to rule docs.** A built-in's findings link to its docs: `url` in
   the JSON. `rule.with_url` gives your own rules a link.
+- **Listing and explaining rules.** `--list-rules` lists the rules a run
+  checks, and `--explain <code>` describes one.
 
 ### Changed
 

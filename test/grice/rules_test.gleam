@@ -2,8 +2,9 @@
 //// would. Module rules come first, then the facts, target view, internal
 //// modules and types, and comments they see, then project rules. Then typed rules: the types
 //// they see, what each query answers, and why a query has no answer. Last,
-//// what a report becomes, its severity and its URL. Snapshots are titled
-//// `rules: …`. Edge cases use small rules built in the test.
+//// what a report becomes, its severity and its URL, and a rule's origin.
+//// Snapshots are titled `rules: …`. Edge cases use small rules built in the
+//// test.
 
 import birdie
 import girard
@@ -21,6 +22,7 @@ import grice/fixture_rules
 import grice/internal/line_index
 import grice/internal/typing
 import grice/rule.{type Report, type Rule}
+import grice/rules
 import grice/support
 import grice/testing
 
@@ -976,6 +978,28 @@ pub fn with_url_keeps_the_last_url_test() {
         |> rule.with_url("https://example.com/order"),
     ])
     == [Some("https://example.com/order"), Some("https://example.com/echo")]
+}
+
+// Origin
+//
+// `grice/rules` marks its rules as built-ins, and the setters keep the mark.
+
+// The docs test checks that every built-in is marked.
+pub fn rules_are_custom_unless_grice_rules_marks_them_test() {
+  assert rule.origin(fixture_rules.no_echo()) == rule.Custom
+  assert rule.origin(support.module_order()) == rule.Custom
+}
+
+pub fn with_url_and_with_severity_keep_the_origin_test() {
+  let change = fn(changed) {
+    changed
+    |> rule.with_url("https://example.com/lint")
+    |> rule.with_severity(diagnostic.Error)
+    |> rule.origin
+  }
+  assert change(rules.no_echo()) == rule.BuiltIn
+  assert change(rules.needlessly_public_function()) == rule.BuiltIn
+  assert change(fixture_rules.no_echo()) == rule.Custom
 }
 
 // The URL of each diagnostic of the rules run on one module with an `echo`.
