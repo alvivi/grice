@@ -1,0 +1,39 @@
+---
+version: 2.0.2
+title: sarif: a run without a result
+file: ./test/grice/internal/render/sarif_test.gleam
+test_name: a_run_without_a_result_test
+---
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "grice",
+          "informationUri": "https://github.com/alvivi/grice",
+          "rules": []
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": false,
+          "toolExecutionNotifications": [
+            {
+              "level": "error",
+              "message": {
+                "text": "Unknown key in `gleam.toml`\n\n`gleam.toml` sets `tools.grice.includes`, which grice doesn't read. The keys of `[tools.grice]` are `include`, `exclude`, `ignore` and `suppression_comments`.\n\nHint: Did you mean `include`? Remove the key, or fix its spelling."
+              },
+              "descriptor": {
+                "id": "grice/invalid-config"
+              }
+            }
+          ]
+        }
+      ],
+      "columnKind": "unicodeCodePoints"
+    }
+  ]
+}
+

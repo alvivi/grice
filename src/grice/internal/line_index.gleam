@@ -385,6 +385,20 @@ pub fn utf16_length(text: String) -> Int {
   length
 }
 
+/// `text` with each codepoint, as a string of its own, replaced by what
+/// `replace` gives for it, the same on every target. `string.replace`
+/// matches whole grapheme clusters on Erlang, so there it leaves alone a
+/// `{` that a combining accent follows, which it replaces on JavaScript.
+pub fn map_codepoints(
+  text: String,
+  with replace: fn(String) -> String,
+) -> String {
+  text
+  |> string.to_utf_codepoints
+  |> list.map(fn(codepoint) { replace(string.from_utf_codepoints([codepoint])) })
+  |> string.concat
+}
+
 // The length of UTF-8 `bytes` in UTF-16 code units, and each character
 // outside ASCII, newest first. `byte` and `unit` are where `bytes` starts
 // in each. A lead byte gives a character's size, and its continuation

@@ -105,14 +105,7 @@ fn document(
     #("coverage", coverage),
     #("diagnostics", Array(list.map(checked, diagnostic_value))),
   ]
-  let fields = case stats {
-    Some(stats) -> list.append(fields, [#("stats", stats)])
-    None -> fields
-  }
-  Object(fields)
-  |> write("")
-  |> string_tree.append("\n")
-  |> string_tree.to_string
+  print(Object(list.append(fields, optional("stats", stats))))
 }
 
 // Coverage
@@ -253,7 +246,9 @@ fn spanned(span: Span, source: LineIndex, key: String, text: String) -> Value {
 //
 // Only with `--stats`: the counts and each phase's cost.
 
-fn stats_value(stats: Stats) -> Value {
+/// The `stats` object: what loading, linting and the whole run cost, and
+/// how much there was to load and lint. The SARIF log holds it too.
+pub fn stats_value(stats: Stats) -> Value {
   Object([
     #(
       "modules",
@@ -283,15 +278,34 @@ fn phase_value(phase: Phase) -> Value {
 // value type whose objects keep their keys in order, and a printer that
 // indents each nested value two spaces deeper. Only strings go through
 // gleam_json, for their escaping; keys are fixed names with nothing to
-// escape.
+// escape. The SARIF log is printed with them too, so both documents look
+// alike.
 
-type Value {
+/// A JSON value whose objects keep their keys in the order given.
+pub type Value {
   Object(fields: List(#(String, Value)))
   Array(items: List(Value))
   Text(value: String)
   Number(value: Int)
   Boolean(value: Bool)
   Null
+}
+
+/// `value` pretty-printed, two spaces deeper at each level, with a final
+/// newline.
+pub fn print(value: Value) -> String {
+  value
+  |> write("")
+  |> string_tree.append("\n")
+  |> string_tree.to_string
+}
+
+/// The field `key` when there's a value for it, and no field otherwise.
+pub fn optional(key: String, value: Option(Value)) -> List(#(String, Value)) {
+  case value {
+    Some(value) -> [#(key, value)]
+    None -> []
+  }
 }
 
 fn nullable(value: Option(a), to_value: fn(a) -> Value) -> Value {

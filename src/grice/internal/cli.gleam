@@ -9,7 +9,7 @@
 //// and `--explain` load nothing, whether or not a root was found: they
 //// describe the rules `execute` is given and grice's built-in rules.
 ////
-//// The report goes to standard output, human or JSON, a failed run's
+//// The report goes to standard output, in any format, a failed run's
 //// included, and so do the rule list and a rule's description. Only a usage
 //// error goes to standard error, since the format may be what's wrong, and
 //// a code `--explain` doesn't know, as a usage error does.
@@ -28,6 +28,7 @@ import grice/internal/loader.{type Load, type LoadError, type Project}
 import grice/internal/path
 import grice/internal/render/human.{type RenderError}
 import grice/internal/render/json
+import grice/internal/render/sarif
 import grice/internal/runner.{type Linted}
 import grice/internal/stats.{type Sample, type Stats}
 import grice/internal/suggest
@@ -108,6 +109,7 @@ pub fn find_root(
 type Format {
   Human(options: human.Options)
   Json
+  Sarif
 }
 
 // A run that stopped before it had a result: the root, when one was
@@ -138,6 +140,7 @@ fn run(
           |> result.unwrap(""),
       ))
     JsonOutput -> Json
+    SarifOutput -> Sarif
   }
   case complete(options, environment, format, load:, rules:, sample:, start:) {
     Ok(outcome) -> outcome
@@ -184,7 +187,7 @@ fn complete(
     False -> None
   }
   use text <- result.map(
-    render(project, linted, format, options, stats)
+    render(project, linted, rules, format, options, stats)
     |> result.map_error(fn(error) {
       Failure(Some(root), [internal_error(error)])
     }),
@@ -195,6 +198,7 @@ fn complete(
 fn render(
   project: Project,
   linted: Linted,
+  rules: List(Rule),
   format: Format,
   options: Options,
   stats: Option(Stats),
@@ -207,6 +211,7 @@ fn render(
       <> option.map(stats, human.stats) |> option.unwrap("")
     }
     Json -> json.run(project, linted, stats)
+    Sarif -> sarif.run(project, linted, rules, stats)
   }
 }
 
@@ -215,6 +220,7 @@ fn failed(failure: Failure, format: Format) -> Outcome {
     Human(options:) ->
       human.failure(failure.diagnostics, colour: options.colour)
     Json -> json.failure(failure.root, failure.diagnostics)
+    Sarif -> sarif.failure(failure.diagnostics)
   }
   Outcome(stdout:, stderr: "", exit_code: 2)
 }
@@ -242,7 +248,7 @@ grice.run. The `--` ends gleam's own options, so the options after it reach
 grice.
 
 Options:
-  --format <FORMAT>     human (the default) or json
+  --format <FORMAT>     human (the default), json or sarif
   --warnings-as-errors  Fail the run when it shows a warning
   --strict              Fail the run when coverage has a gap
   --no-color            Don't colour the output
@@ -297,6 +303,7 @@ type Options {
 type OutputFormat {
   HumanOutput
   JsonOutput
+  SarifOutput
 }
 
 type UsageError {
@@ -403,6 +410,7 @@ fn parse_format(value: String) -> Result(OutputFormat, UsageError) {
   case value {
     "human" -> Ok(HumanOutput)
     "json" -> Ok(JsonOutput)
+    "sarif" -> Ok(SarifOutput)
     "" -> Error(MissingFormat)
     _ -> Error(UnknownFormat(value))
   }
@@ -416,9 +424,11 @@ fn usage_error(problem: UsageError) -> String {
       <> string.inspect(argument)
       <> ": grice takes no paths"
     SecondSeparator -> "unexpected --, after the one that ends gleam's options"
-    MissingFormat -> "--format needs a value: human or json"
+    MissingFormat -> "--format needs a value: human, json or sarif"
     UnknownFormat(format:) ->
-      "unknown format " <> string.inspect(format) <> ": use human or json"
+      "unknown format "
+      <> string.inspect(format)
+      <> ": use human, json or sarif"
     Repeated(option:) -> option <> " is given more than once"
     MissingCode -> "--explain needs a rule code"
     NotAlone(mode:) -> mode <> " takes no other option but --help"
@@ -476,7 +486,7 @@ fn list_rules(rules: List(Rule)) -> String {
         to: severity_width,
         with: " ",
       )
-      <> one_line(rule.title(lint_rule))
+      <> human.one_line(rule.title(lint_rule))
       <> "\n"
     })
   let count = case rules {
@@ -487,14 +497,6 @@ fn list_rules(rules: List(Rule)) -> String {
       <> ". `--explain <code>` describes one.\n"
   }
   string.concat(lines) <> count
-}
-
-// `title` on one line: each CRLF, then each LF or CR left, becomes a space.
-fn one_line(title: String) -> String {
-  title
-  |> string.replace("\r\n", " ")
-  |> string.replace("\n", " ")
-  |> string.replace("\r", " ")
 }
 
 // What `--explain` says of the rule of the run with `code`, or else of the
@@ -562,7 +564,7 @@ fn explanation(
     None -> []
   }
   [
-    [rule.code(lint_rule) <> ": " <> one_line(rule.title(lint_rule))],
+    [rule.code(lint_rule) <> ": " <> human.one_line(rule.title(lint_rule))],
     summary,
     [field_lines(fields)],
     documentation,

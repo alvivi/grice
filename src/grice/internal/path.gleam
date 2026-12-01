@@ -9,9 +9,20 @@ import gleam/string
 /// `["src", "app.gleam"]` for `src/app.gleam`, `./src//app.gleam` and
 /// `/src/./app.gleam` alike. A `..` stays: after a symbolic link it names
 /// the parent of the link's target, which the text alone can't tell.
+///
+/// It splits at each `/` codepoint. `string.split` matches whole grapheme
+/// clusters on Erlang, where a `/` that a combining accent follows isn't
+/// one.
 pub fn segments(path: String) -> List(String) {
-  string.split(path, "/")
-  |> list.filter(fn(segment) { segment != "" && segment != "." })
+  let is_slash = fn(codepoint) {
+    string.utf_codepoint_to_int(codepoint) == 0x2F
+  }
+  path
+  |> string.to_utf_codepoints
+  |> list.chunk(by: is_slash)
+  |> list.filter(fn(chunk) { !list.any(chunk, is_slash) })
+  |> list.map(string.from_utf_codepoints)
+  |> list.filter(fn(segment) { segment != "." })
 }
 
 /// `path` as seen from the directory `directory`, both relative to the same

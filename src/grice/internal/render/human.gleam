@@ -268,6 +268,25 @@ pub fn severity_name(severity: Severity) -> String {
   }
 }
 
+/// A diagnostic's message paragraphs, then "Hint: " and its hint when it
+/// has one, as every format writes them.
+pub fn prose(diagnostic: Diagnostic) -> List(String) {
+  case diagnostic.hint {
+    Some(hint) -> list.append(diagnostic.message, ["Hint: " <> hint])
+    None -> diagnostic.message
+  }
+}
+
+/// `title` on one line, as `--list-rules`, the SARIF log and GitHub
+/// annotations show it: each CRLF, then each LF or CR left, becomes a
+/// space.
+pub fn one_line(title: String) -> String {
+  title
+  |> string.replace("\r\n", " ")
+  |> string.replace("\n", " ")
+  |> string.replace("\r", " ")
+}
+
 fn write(checked: List(Checked), options: Options) -> String {
   checked
   |> list.map(write_diagnostic(_, options))
@@ -284,11 +303,7 @@ fn write_diagnostic(checked: Checked, options: Options) -> String {
       <> snippet(diagnostic.severity, location, source, options)
     Unlocated(diagnostic:) -> header(diagnostic, colour)
   }
-  let hint = case diagnostic.hint {
-    Some(hint) -> ["Hint: " <> hint]
-    None -> []
-  }
-  [head, ..list.map(list.append(diagnostic.message, hint), wrap)]
+  [head, ..list.map(prose(diagnostic), wrap)]
   |> string.join("\n\n")
   |> string.append("\n\n")
 }
@@ -463,7 +478,10 @@ fn measure(text: String) -> Int {
 // Plain sentences, one per line, wrapped as message paragraphs are: the
 // counts, then the coverage when it's incomplete.
 
-fn summary(linted: Linted) -> String {
+/// The lines that close a completed run's output: the counts by severity,
+/// how many diagnostics were hidden, and the coverage when it's
+/// incomplete. The GitHub output ends with them too.
+pub fn summary(linted: Linted) -> String {
   let hidden = case linted.hidden {
     0 -> ""
     hidden ->

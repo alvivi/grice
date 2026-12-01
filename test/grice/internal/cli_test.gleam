@@ -68,6 +68,29 @@ pub fn usage_errors_go_to_stderr_with_exit_code_2_test() {
   birdie.snap(string.join(errors, "\n"), title: "cli: usage errors")
 }
 
+// Each format may follow `=`, and `--stats` adds the measurements to it:
+// in SARIF, to the invocation's properties.
+pub fn every_format_is_accepted_test() {
+  let formats = [
+    #(
+      "sarif",
+      "{\n  \"$schema\"",
+      "\"toolExecutionNotifications\": [],\n          \"properties\": {\n            \"stats\": {\n",
+    ),
+  ]
+  let wrong =
+    list.filter(formats, fn(entry) {
+      let #(format, start, stats) = entry
+      let outcome = execute(["--format", format], echo_project())
+      let measured = execute(["--stats", "--format=" <> format], echo_project())
+      outcome.stderr != ""
+      || !string.starts_with(outcome.stdout, start)
+      || execute(["--format=" <> format], echo_project()) != outcome
+      || !string.contains(measured.stdout, stats)
+    })
+  assert wrong == []
+}
+
 pub fn options_are_accepted_in_any_order_test() {
   let options = [
     "--warnings-as-errors", "--strict", "--no-color", "--stats", "--format=json",
@@ -560,7 +583,7 @@ pub fn a_whole_project_run_fails_only_on_its_gaps_under_strict_test() {
 
 // Exit codes
 //
-// Which runs exit with 0, 1 or 2.
+// Which runs exit with 0, 1 or 2, the same in every format.
 
 pub fn exit_codes_follow_what_the_run_shows_test() {
   let echo_at = fn(severity) {
@@ -617,10 +640,13 @@ pub fn exit_codes_follow_what_the_run_shows_test() {
     #(#(support.project(ignore, [#("src/app.gleam", "")], []), []), [], 2),
   ]
   let wrong =
-    list.filter(table, fn(entry) {
-      let #(#(project, rules), arguments, expected) = entry
-      execute_in(environment(), arguments, Ok(project), rules).exit_code
-      != expected
+    list.flat_map(["human", "json", "sarif"], fn(format) {
+      list.filter(table, fn(entry) {
+        let #(#(project, rules), arguments, expected) = entry
+        let arguments = ["--format", format, ..arguments]
+        let outcome = execute_in(environment(), arguments, Ok(project), rules)
+        outcome.exit_code != expected || outcome.stderr != ""
+      })
     })
   assert wrong == []
   let #(project, rules) = out_of_bounds
@@ -647,6 +673,7 @@ pub fn colour_needs_a_terminal_no_no_color_and_human_output_test() {
     #(True, True, [], False),
     #(True, False, ["--no-color"], False),
     #(True, False, ["--format", "json"], False),
+    #(True, False, ["--format", "sarif"], False),
   ]
   let wrong =
     list.filter(table, fn(entry) {
