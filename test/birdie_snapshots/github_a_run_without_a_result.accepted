@@ -1,0 +1,9 @@
+---
+version: 2.0.2
+title: github: a run without a result
+file: ./test/grice/internal/render/github_test.gleam
+test_name: a_run_without_a_result_test
+---
+::error title=grice/invalid-config%3A Unknown key in `gleam.toml`::`gleam.toml` sets `tools.grice.includes`, which grice doesn't read. The keys of `[tools.grice]` are `include`, `exclude`, `ignore` and `suppression_comments`.%0A%0AHint: Did you mean `include`? Remove the key, or fix its spelling.
+grice couldn't complete the run. Fix the problems above and run it again.
+

@@ -53,6 +53,7 @@ import grice/internal/cli
 import grice/internal/loader
 import grice/internal/path
 import grice/internal/platform
+import grice/internal/render/github
 import grice/internal/render/human
 import grice/internal/render/json
 import grice/internal/render/sarif
@@ -253,6 +254,11 @@ pub type Format {
   /// hold no `..`, which a file URI can't and which isn't resolved: with
   /// one, the log isn't valid SARIF.
   Sarif
+  /// The GitHub Actions workflow commands `--format github` prints, one
+  /// per diagnostic, then the summary, without `--stats` and without the
+  /// sentence the failing options add. Their paths are absolute, which the
+  /// runner makes relative to the workspace.
+  Github
 }
 
 /// Render what a run found.
@@ -270,6 +276,7 @@ pub fn render(linted: Linted, format format: Format) -> String {
       )
     Json -> json.run(linted.project, linted.linted, None)
     Sarif -> sarif.run(linted.project, linted.linted, linted.rules, None)
+    Github -> github.run(linted.project, linted.linted)
   }
   case rendered {
     Ok(text) -> text

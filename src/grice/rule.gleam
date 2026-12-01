@@ -188,13 +188,14 @@ pub fn with_severity(rule: Rule, severity: Severity) -> Rule {
 
 /// Set the address of the rule's documentation, a full `https` or `http`
 /// URL, which each of its diagnostics carries: the JSON's `url`,
-/// `--explain`, and the rule's `help` in the SARIF log. grice doesn't check
-/// it. The log's `helpUri` takes it too when it's a lowercase `http` or
-/// `https` URL whose host has ASCII letters, digits, dots and hyphens, with
-/// an optional numeric port, then an optional path and fragment of
-/// unreserved characters and percent escapes, `/` separating the path's
-/// segments, and no query or user info, such as
-/// `https://example.com/lint#no-io`. The last URL set is the one used.
+/// `--explain`, the rule's `help` in the SARIF log, and the message of each
+/// GitHub annotation. grice doesn't check it. The log's `helpUri` takes it
+/// too when it's a lowercase `http` or `https` URL whose host has ASCII
+/// letters, digits, dots and hyphens, with an optional numeric port, then
+/// an optional path and fragment of unreserved characters and percent
+/// escapes, `/` separating the path's segments, and no query or user info,
+/// such as `https://example.com/lint#no-io`. The last URL set is the one
+/// used.
 pub fn with_url(rule: Rule, url: String) -> Rule {
   Rule(..rule, url: Some(url))
 }

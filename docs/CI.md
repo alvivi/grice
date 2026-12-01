@@ -1,9 +1,10 @@
 # Running grice in CI
 
 grice exits with the same codes whatever it prints, so a CI step can fail
-on them in any format. `--format sarif` writes a SARIF 2.1.0 log for GitHub
-code scanning, which shows each finding as an alert on the lines it's
-about.
+on them in any format. Two formats are made for GitHub: `--format github`
+writes annotations, which GitHub Actions shows on the files of a pull
+request, and `--format sarif` writes a SARIF 2.1.0 log for GitHub code
+scanning, which shows each finding as an alert on the lines it's about.
 
 ## Exit codes
 
@@ -16,6 +17,31 @@ about.
 A run without a result still prints its format's document, saying why. A
 usage error is the exception: it goes to standard error as text, since the
 format may be what's wrong.
+
+## Annotations in GitHub Actions
+
+```yaml
+      - name: Run grice
+        run: gleam run -m grice -- --format github
+```
+
+`--format github` prints a workflow command per diagnostic, which the
+runner turns into an annotation on the files of a pull request, then what
+the human output ends with: the counts, the coverage and, when they apply,
+the sentence that says which option failed the run and the `--stats` block.
+
+- An error, a warning or a note is an `error`, `warning` or `notice`
+  annotation. Its title is the code and the title, and its message the
+  label, the explanation, the hint and the rule's docs link. It marks the
+  span's lines, with the first column, in codepoints, when that's one line.
+  A diagnostic with no location, as a run without a result has, annotates
+  no file.
+- Paths are absolute, and the runner makes those under `github.workspace`
+  relative to it, so they name the right files from a subdirectory or a
+  step's own `working-directory`.
+- The runner annotates ten commands of each type in a step, and logs every
+  message, cut at 4,096 characters. grice writes them all, and the summary
+  counts them all.
 
 ## Code scanning with SARIF
 
@@ -80,7 +106,7 @@ would close alerts for code grice didn't see. When the step fails, the log
 is kept as an artifact instead, where its notifications say what went
 wrong. The step prints none of the log's text: a diagnostic can hold paths
 from the repository, and the runner reads a workflow command anywhere in a
-line a step prints.
+line a step prints, which is why `--format github` escapes every value.
 
 What the workflow needs:
 
@@ -131,7 +157,9 @@ such a log, which the step never uploads.
 
 ## The library
 
-`grice.render(linted, format: grice.Sarif)` gives a tool of your own the
-log `--format sarif` prints, without `--stats`. Its root must hold no `..`,
-which a file URI can't and which grice doesn't resolve: with one, the log
-isn't valid SARIF. The command line's root never holds one.
+`grice.render` gives a tool of your own what the command line prints,
+without `--stats`: `grice.Github` the annotations, without the sentence an
+option that fails the run adds, and `grice.Sarif` the log. For the log, the
+root must hold no `..`, which a file URI can't and which grice doesn't
+resolve: with one, the log isn't valid SARIF. The command line's root never
+holds one.

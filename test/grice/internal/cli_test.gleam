@@ -69,7 +69,8 @@ pub fn usage_errors_go_to_stderr_with_exit_code_2_test() {
 }
 
 // Each format may follow `=`, and `--stats` adds the measurements to it:
-// in SARIF, to the invocation's properties.
+// in SARIF to the invocation's properties, and in GitHub's after the
+// summary.
 pub fn every_format_is_accepted_test() {
   let formats = [
     #(
@@ -77,6 +78,7 @@ pub fn every_format_is_accepted_test() {
       "{\n  \"$schema\"",
       "\"toolExecutionNotifications\": [],\n          \"properties\": {\n            \"stats\": {\n",
     ),
+    #("github", "::warning file=/home/me/app/src/app.gleam,", "\nStats:\n"),
   ]
   let wrong =
     list.filter(formats, fn(entry) {
@@ -640,7 +642,7 @@ pub fn exit_codes_follow_what_the_run_shows_test() {
     #(#(support.project(ignore, [#("src/app.gleam", "")], []), []), [], 2),
   ]
   let wrong =
-    list.flat_map(["human", "json", "sarif"], fn(format) {
+    list.flat_map(["human", "json", "sarif", "github"], fn(format) {
       list.filter(table, fn(entry) {
         let #(#(project, rules), arguments, expected) = entry
         let arguments = ["--format", format, ..arguments]
@@ -653,6 +655,23 @@ pub fn exit_codes_follow_what_the_run_shows_test() {
   assert string.starts_with(
     execute_in(environment(), [], Ok(project), rules).stdout,
     "error[grice/invalid-report]",
+  )
+}
+
+// After its commands, the GitHub output ends as the human output does:
+// the summary, the failing sentence and the stats.
+pub fn the_github_output_ends_as_the_human_output_test() {
+  let options = ["--warnings-as-errors", "--stats"]
+  let assert [_command, ..rest] =
+    string.split(
+      execute(["--format", "github", ..options], echo_project()).stdout,
+      "\n",
+    )
+  let rest = string.join(rest, "\n")
+  assert string.starts_with(rest, "1 warning in 1 module.\nThe run fails:")
+  assert string.ends_with(
+    execute(options, echo_project()).stdout,
+    "\n\n" <> rest,
   )
 }
 
@@ -674,6 +693,7 @@ pub fn colour_needs_a_terminal_no_no_color_and_human_output_test() {
     #(True, False, ["--no-color"], False),
     #(True, False, ["--format", "json"], False),
     #(True, False, ["--format", "sarif"], False),
+    #(True, False, ["--format", "github"], False),
   ]
   let wrong =
     list.filter(table, fn(entry) {

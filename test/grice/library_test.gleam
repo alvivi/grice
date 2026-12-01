@@ -1,8 +1,7 @@
 //// Tests for the library API in `grice`, over fixture projects on disk:
 //// the root as given and made absolute, a root through a symbolic link,
 //// the load errors, the rule set's problems, a rule that sees the whole
-//// project, and rendering, whose document and log are the command
-//// line's.
+//// project, and rendering, whose every format is the command line's.
 
 import gleam/list
 import gleam/string
@@ -209,13 +208,13 @@ pub fn human_output_has_the_summary_and_relative_paths_test() {
   support.cleanup(directory)
 }
 
-// The library's document and log are the command line's for the same run,
-// without `--stats`.
-pub fn the_document_and_the_log_are_the_command_lines_test() {
+// The library's document, log and commands are the command line's for the
+// same run, without `--stats` or a failing option.
+pub fn every_format_is_the_command_lines_test() {
   let directory = write_app("library-document", app)
   let linted = lint(directory)
   let wrong =
-    [#("json", grice.Json), #("sarif", grice.Sarif)]
+    [#("json", grice.Json), #("sarif", grice.Sarif), #("github", grice.Github)]
     |> list.filter(fn(entry) {
       let outcome =
         cli.execute(
