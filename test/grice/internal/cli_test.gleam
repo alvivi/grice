@@ -441,6 +441,7 @@ pub fn a_run_that_cant_render_test() {
       code: "grice/parse-error",
       severity: diagnostic.Error,
       title: "Broken",
+      url: None,
       location: Some(Location(
         path: "src/app.gleam",
         primary: Label(Span(0, 9), "here"),

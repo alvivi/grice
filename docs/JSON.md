@@ -104,7 +104,8 @@ unavailable import is `project-module-unparsable`,
     "fix": null
   },
   "message": ["`echo` prints its value each time it runs."],
-  "hint": "Remove it once you're done debugging."
+  "hint": "Remove it once you're done debugging.",
+  "url": "https://example.com/my_app/lint#no-echo"
 }
 ```
 
@@ -116,6 +117,7 @@ unavailable import is `project-module-unparsable`,
 | `location` | Where it points, or `null`. |
 | `message` | The explanation, as a list of paragraphs. |
 | `hint` | How to fix it, or `null`. |
+| `url` | The address of the rule's documentation, or `null` when the rule has none, as for grice's own diagnostics. A built-in rule links to its section of [Built-in rules](https://github.com/alvivi/grice/blob/main/docs/RULES.md), and `rule.with_url` gives a rule of your own a link. |
 
 A location has the `path` of the file, relative to the root, a `primary`
 label, a list of `secondary` labels, and a `fix` or `null`. A label has a

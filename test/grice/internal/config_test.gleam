@@ -616,6 +616,7 @@ fn problems(toml: String) -> List(String) {
       severity: diagnostic.Error,
       location: None,
       title:,
+      url: None,
       message:,
       hint:,
     ) = found

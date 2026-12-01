@@ -21,7 +21,8 @@ title: cli: a failed run with an invalid manifest
       "message": [
         "grice reads `manifest.toml` to find the sources of the project's dependencies, but `packages` in `manifest.toml` isn't a list."
       ],
-      "hint": "`gleam deps download` writes it again. If you edited it by hand, undo or fix the edit."
+      "hint": "`gleam deps download` writes it again. If you edited it by hand, undo or fix the edit.",
+      "url": null
     }
   ]
 }

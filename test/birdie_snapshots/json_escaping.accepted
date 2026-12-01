@@ -24,7 +24,8 @@ test_name: strings_are_escaped_test
         "quotes \" backslash \\ bell \u0007 tab \t newline \n café 🙂",
         "second"
       ],
-      "hint": "quotes \" backslash \\ bell \u0007 tab \t newline \n café 🙂"
+      "hint": "quotes \" backslash \\ bell \u0007 tab \t newline \n café 🙂",
+      "url": null
     }
   ]
 }

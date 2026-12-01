@@ -74,7 +74,8 @@ test_name: a_run_with_every_kind_of_gap_test
       "message": [
         "The module `dependent`, at `src/dependent.gleam`, reaches the module `dep/inner` through the modules it imports, and girard, the type inference grice uses, couldn't use it. It's a dependency module, which glance can't parse: it stopped at line 2, column 1 of its source. Types that depend on it may be incomplete, so typed rules get no answers in this module."
       ],
-      "hint": "If the package builds, glance doesn't support its syntax yet, so please report it to glance."
+      "hint": "If the package builds, glance doesn't support its syntax yet, so please report it to glance.",
+      "url": null
     },
     {
       "code": "grice/uninferred-module",
@@ -84,7 +85,8 @@ test_name: a_run_with_every_kind_of_gap_test
       "message": [
         "girard, the type inference grice uses, returned no types for the module `lonely`, at `src/lonely.gleam`. Rules still ran on it, but typed rules got no answers about it, so they may have missed problems there."
       ],
-      "hint": "If `gleam build` accepts this code, it's a gap in girard, the type inference grice uses, so please report it at https://github.com/alvivi/girard/issues."
+      "hint": "If `gleam build` accepts this code, it's a gap in girard, the type inference grice uses, so please report it at https://github.com/alvivi/girard/issues.",
+      "url": null
     },
     {
       "code": "grice/missing-package",
@@ -94,7 +96,8 @@ test_name: a_run_with_every_kind_of_gap_test
       "message": [
         "The package `hexdep` is in `manifest.toml`, but `build/packages/hexdep/src` isn't a directory, so girard, the type inference grice uses, can't read its modules. Types that come from them may be incomplete."
       ],
-      "hint": "Run `gleam deps download`."
+      "hint": "Run `gleam deps download`.",
+      "url": null
     },
     {
       "code": "grice/incomplete-project",
@@ -104,7 +107,8 @@ test_name: a_run_with_every_kind_of_gap_test
       "message": [
         "The rule `fixture/whole-project-view` sees every module of the project, but grice couldn't read all of it, so it didn't run: `src/broken.gleam` doesn't parse and `test/app_test.gleam` couldn't be read (No such file). A claim about the whole project can't rest on part of it."
       ],
-      "hint": "If `gleam build` accepts a module that doesn't parse, glance, which grice reads Gleam code with, doesn't support its syntax yet, so please report it to glance. Check that each file that couldn't be read is there and that you can read it; a Gleam module must also be UTF-8."
+      "hint": "If `gleam build` accepts a module that doesn't parse, glance, which grice reads Gleam code with, doesn't support its syntax yet, so please report it to glance. Check that each file that couldn't be read is there and that you can read it; a Gleam module must also be UTF-8.",
+      "url": null
     },
     {
       "code": "fixture/no-echo",
@@ -135,7 +139,8 @@ test_name: a_run_with_every_kind_of_gap_test
       "message": [
         "`echo` prints its value each time it runs."
       ],
-      "hint": "Remove it once you're done debugging."
+      "hint": "Remove it once you're done debugging.",
+      "url": null
     },
     {
       "code": "grice/unused-suppression",
@@ -166,7 +171,8 @@ test_name: a_run_with_every_kind_of_gap_test
       "message": [
         "This suppression hides nothing: no diagnostic of the rule `fixture/no-echo` is left to hide on line 8, the next line of code."
       ],
-      "hint": "Fix the suppression, or remove it. Write `// grice-ignore <rule code>: <reason>` on its own line, above the code it covers, or `// grice-ignore-file <rule code>: <reason>` before the module's first line of code to cover the whole module."
+      "hint": "Fix the suppression, or remove it. Write `// grice-ignore <rule code>: <reason>` on its own line, above the code it covers, or `// grice-ignore-file <rule code>: <reason>` before the module's first line of code to cover the whole module.",
+      "url": null
     },
     {
       "code": "grice/invalid-suppression",
@@ -197,7 +203,8 @@ test_name: a_run_with_every_kind_of_gap_test
       "message": [
         "A suppression says why the rule doesn't apply, after a colon that follows the rule code, but this one gives no reason. It hides nothing."
       ],
-      "hint": "Write `// grice-ignore <rule code>: <reason>` on its own line, above the code it covers, or `// grice-ignore-file <rule code>: <reason>` before the module's first line of code to cover the whole module."
+      "hint": "Write `// grice-ignore <rule code>: <reason>` on its own line, above the code it covers, or `// grice-ignore-file <rule code>: <reason>` before the module's first line of code to cover the whole module.",
+      "url": null
     },
     {
       "code": "grice/untyped-definition",
@@ -228,7 +235,8 @@ test_name: a_run_with_every_kind_of_gap_test
       "message": [
         "girard couldn't type `skipped`: type mismatch: Int vs String. Typed rules get no answers about the code inside it, so they may miss problems there."
       ],
-      "hint": "If `gleam build` accepts this code, it's a gap in girard, the type inference grice uses, so please report it at https://github.com/alvivi/girard/issues."
+      "hint": "If `gleam build` accepts this code, it's a gap in girard, the type inference grice uses, so please report it at https://github.com/alvivi/girard/issues.",
+      "url": null
     },
     {
       "code": "grice/parse-error",
@@ -259,7 +267,8 @@ test_name: a_run_with_every_kind_of_gap_test
       "message": [
         "grice reads Gleam code with glance, and glance couldn't parse this file. No rule ran on it, and the modules that import it may lose type information."
       ],
-      "hint": "If `gleam build` accepts this file, glance doesn't support its syntax yet, so please report it to glance."
+      "hint": "If `gleam build` accepts this file, glance doesn't support its syntax yet, so please report it to glance.",
+      "url": null
     },
     {
       "code": "grice/unavailable-import",
@@ -290,7 +299,8 @@ test_name: a_run_with_every_kind_of_gap_test
       "message": [
         "girard, the type inference grice uses, couldn't use the module `nowhere`, which this module imports. No module of the project or of its dependencies has that name. Types that depend on it may be incomplete, so typed rules get no answers in this module."
       ],
-      "hint": "Check the import. If the module belongs to a dependency, `gleam deps download` fetches its sources."
+      "hint": "Check the import. If the module belongs to a dependency, `gleam deps download` fetches its sources.",
+      "url": null
     }
   ]
 }

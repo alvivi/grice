@@ -32,6 +32,9 @@ pub type Diagnostic {
     severity: Severity,
     /// A short summary on one line, such as `"Unused result value"`.
     title: String,
+    /// The address of the documentation of the rule that made it, when the
+    /// rule has one. grice's own diagnostics have none.
+    url: Option(String),
     location: Option(Location),
     message: List(String),
     hint: Option(String),

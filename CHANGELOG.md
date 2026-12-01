@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Suggestions for unknown names.** When `gleam.toml` or a suppression
   comment names a key, target or rule grice doesn't know, the hint asks
   "Did you mean `include`?" if a known name is close.
+- **Links to rule docs.** A built-in's findings link to its docs: `url` in
+  the JSON. `rule.with_url` gives your own rules a link.
 
 ### Changed
 
@@ -23,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **grice uses more memory on Erlang.** The command line starts with a
   larger heap: a run on a project of 37 modules peaks at 212 MiB, up from
   163 MiB. The library API leaves its caller's heap alone.
+- **`Diagnostic` has a new `url` field.** Code that builds one, or matches
+  one in full without `..`, must add it.
 
 ## [0.4.0] - 2026-11-28
 

@@ -85,6 +85,10 @@ pub fn main() -> Nil {
 }
 ```
 
+A built-in's findings link to its section here, as `url` in the
+[JSON output](https://github.com/alvivi/grice/blob/main/docs/JSON.md).
+`rule.with_url` sets another link, on a built-in or a rule of your own.
+
 To turn a rule off for some files, ignore its code in `gleam.toml`, and to
 hide one finding, put a suppression comment above it. Both work for
 built-in codes as for any rule's (see

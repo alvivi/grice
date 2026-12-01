@@ -21,7 +21,8 @@ title: cli: a failed run without a project
       "message": [
         "grice lints the project of the nearest `gleam.toml`, but there's none in `/home/me/app` or any directory above it."
       ],
-      "hint": "Run grice from inside a Gleam project, such as in the directory of its `gleam.toml`."
+      "hint": "Run grice from inside a Gleam project, such as in the directory of its `gleam.toml`.",
+      "url": null
     }
   ]
 }

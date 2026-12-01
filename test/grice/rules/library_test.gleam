@@ -18,6 +18,8 @@ pub fn library_has_its_rules_as_warnings_test() {
       "grice_rules/internal-type-in-public-api",
       "grice_rules/needlessly-public-function",
     ]
+  assert list.map(rules.library(), rule.url)
+    == list.map(codes, support.built_in_url)
   let found =
     support.project_on_both_targets(toml, one_finding_each(), rules.library())
     |> testing.diagnostics

@@ -56,7 +56,8 @@ stdout:
         "fix": null
       },
       "message": [],
-      "hint": null
+      "hint": null,
+      "url": null
     },
     {
       "code": "cli_fixture/no-panic",
@@ -85,7 +86,8 @@ stdout:
         "fix": null
       },
       "message": [],
-      "hint": null
+      "hint": null,
+      "url": null
     }
   ]
 }

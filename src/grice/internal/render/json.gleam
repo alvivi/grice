@@ -199,6 +199,7 @@ fn diagnostic_value(checked: Checked) -> Value {
     #("location", location),
     #("message", Array(list.map(diagnostic.message, Text))),
     #("hint", nullable(diagnostic.hint, Text)),
+    #("url", nullable(diagnostic.url, Text)),
   ])
 }
 

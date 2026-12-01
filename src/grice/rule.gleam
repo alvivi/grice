@@ -118,7 +118,9 @@
 //// are.
 ////
 //// Every rule reports with the severity `Warning` unless `with_severity`
-//// says otherwise.
+//// says otherwise. A rule may also point at its documentation with
+//// `with_url`: each of its diagnostics then carries the link, as `url` in
+//// the JSON output.
 
 import glance
 import gleam/list
@@ -133,9 +135,10 @@ import grice/visit.{type Visitor}
 
 // Rules
 //
-// A built rule, module or project, with its code, title and severity. What
-// it runs is a closure over the facts, so a rule's context or summary type
-// doesn't appear in `Rule`, and one list can hold any rules.
+// A built rule, module or project, with its code, title, severity and
+// documentation URL. What it runs is a closure over the facts, so a rule's
+// context or summary type doesn't appear in `Rule`, and one list can hold
+// any rules.
 
 /// The prefix of grice's own diagnostic codes, which no rule may use and
 /// nothing can hide.
@@ -149,6 +152,7 @@ pub opaque type Rule {
     title: String,
     severity: Severity,
     typed: Bool,
+    url: Option(String),
     check: Check,
   )
 }
@@ -173,6 +177,13 @@ pub fn with_severity(rule: Rule, severity: Severity) -> Rule {
   Rule(..rule, severity:)
 }
 
+/// Set the address of the rule's documentation, a full `https` or `http`
+/// URL, which each of its diagnostics carries: the JSON's `url`. grice
+/// doesn't check it. The last URL set is the one used.
+pub fn with_url(rule: Rule, url: String) -> Rule {
+  Rule(..rule, url: Some(url))
+}
+
 /// The rule's code.
 @internal
 pub fn code(rule: Rule) -> String {
@@ -183,6 +194,12 @@ pub fn code(rule: Rule) -> String {
 @internal
 pub fn title(rule: Rule) -> String {
   rule.title
+}
+
+/// The address of the rule's documentation, when `with_url` set one.
+@internal
+pub fn url(rule: Rule) -> Option(String) {
+  rule.url
 }
 
 /// Whether the rule was built with `typed`, so its facts need girard's
@@ -303,10 +320,11 @@ pub fn whole_project(
 }
 
 // The rule a schema becomes once it has something to run, reporting
-// warnings until `with_severity` says otherwise.
+// warnings until `with_severity` says otherwise, with no documentation URL
+// until `with_url` sets one.
 fn from_schema(schema: Schema(form, kind), check: Check) -> Rule {
   let Schema(code:, title:, typed:, ..) = schema
-  Rule(code:, title:, severity: diagnostic.Warning, typed:, check:)
+  Rule(code:, title:, severity: diagnostic.Warning, typed:, url: None, check:)
 }
 
 // Module rules
@@ -569,8 +587,8 @@ pub fn final(
 //
 // What a rule found: where, and what to say about it. A report points into
 // the module it's about with spans taken from that module's syntax tree.
-// The diagnostic it becomes takes its code, title and severity from the
-// rule.
+// The diagnostic it becomes takes its code, title, severity and URL from
+// the rule.
 
 /// One problem a rule found, which becomes one diagnostic.
 pub opaque type Report {
@@ -642,6 +660,7 @@ pub fn to_diagnostic(
     code: rule.code,
     severity: rule.severity,
     title: rule.title,
+    url: rule.url,
     location: Some(Location(path:, primary:, secondary:, fix: None)),
     message: report.message,
     hint: report.hint,

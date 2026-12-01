@@ -19,6 +19,8 @@ pub fn default_has_each_built_in_rule_once_as_a_warning_test() {
       "grice_rules/no-length-for-emptiness",
       "grice_rules/check-then-assert",
     ]
+  assert list.map(rules.default(), rule.url)
+    == list.map(codes, support.built_in_url)
   let found =
     one_finding_each
     |> support.on_both_targets(rules.default())

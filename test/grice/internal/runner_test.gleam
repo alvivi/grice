@@ -364,6 +364,7 @@ pub fn queries_on_a_module_girard_returned_nothing_for_test() {
       code: "grice/uninferred-module",
       severity: diagnostic.Note,
       title: "Can't infer the types of a module",
+      url: None,
       location: None,
       message: [
         "girard, the type inference grice uses, returned no types for the module `app`, at `src/app.gleam`. Rules still ran on it, but typed rules got no answers about it, so they may have missed problems there.",
@@ -536,6 +537,7 @@ pub fn untyped_definition_notes_each_skipped_definition_of_the_lint_set_test() {
         code: "grice/untyped-definition",
         severity: diagnostic.Note,
         title: "Can't infer the types of this definition",
+        url: None,
         location: Some(Location(
           path: "src/app.gleam",
           primary: Label(
@@ -639,6 +641,7 @@ pub fn unavailable_import_notes_each_module_girard_couldnt_use_test() {
       code: "grice/unavailable-import",
       severity: diagnostic.Note,
       title: "Can't use the types of an imported module",
+      url: None,
       location: None,
       message: [
         "The module `dependent`, at `src/dependent.gleam`, reaches the module `dep/inner` through the modules it imports, and girard, the type inference grice uses, couldn't use it. It's a dependency module, which glance can't parse: it stopped at line 2, column 20 of its source. Types that depend on it may be incomplete, so typed rules get no answers in this module.",
@@ -656,6 +659,7 @@ pub fn unavailable_import_notes_each_module_girard_couldnt_use_test() {
       code: "grice/unavailable-import",
       severity: diagnostic.Note,
       title: "Can't use the types of an imported module",
+      url: None,
       location: Some(Location(
         path: "src/direct.gleam",
         // After the 14 bytes of the module's first line.
@@ -738,6 +742,7 @@ pub fn missing_package_notes_each_package_when_types_are_requested_test() {
       code: "grice/missing-package",
       severity: diagnostic.Note,
       title: "A dependency's sources are missing",
+      url: None,
       location: None,
       message: [
         "The package `hexdep` is in `manifest.toml`, but `build/packages/hexdep/src` isn't a directory, so girard, the type inference grice uses, can't read its modules. Types that come from them may be incomplete.",
@@ -913,6 +918,7 @@ const smiling = "pub fn f() {\n  \"🙂\"\n}\n"
 pub fn a_report_with_a_bad_primary_span_is_an_invalid_report_test() {
   let face = support.glance_span(smiling, "🙂")
   let end = support.tree_length(smiling)
+  let url = "https://example.com/lint#spans"
   let bad_spans =
     support.on_module_end("fixture/spans", fn(_facts) {
       [
@@ -927,6 +933,7 @@ pub fn a_report_with_a_bad_primary_span_is_an_invalid_report_test() {
         rule.report(at: glance.Span(face.start + 1, 3), label: ""),
       ]
     })
+    |> rule.with_url(url)
   let assert [
     out_of_bounds,
     reversed,
@@ -945,6 +952,7 @@ pub fn a_report_with_a_bad_primary_span_is_an_invalid_report_test() {
       code: "grice/invalid-report",
       severity: diagnostic.Error,
       title: "A rule made an invalid report",
+      url: None,
       location: None,
       message: [
         "The rule `fixture/spans` reported a problem in the module `app`, at `src/app.gleam`, with a span that isn't valid for the module's source. grice can't show where it points, so the report is dropped.",
@@ -988,7 +996,9 @@ pub fn a_report_with_a_bad_primary_span_is_an_invalid_report_test() {
         <> unconverted(face.start + 1, 3).0
         <> ", starts after it ends.",
     ]
+  // The rule's URL is its own diagnostics', not grice's errors about it.
   assert support.labels([valid]) == ["valid sibling"]
+  assert valid.url == Some(url)
 }
 
 pub fn a_report_with_a_bad_secondary_span_is_an_invalid_report_test() {
@@ -1163,6 +1173,7 @@ pub fn rule_codes_follow_one_syntax_test() {
       code: "grice/invalid-rule",
       severity: diagnostic.Error,
       title: "Invalid rule code",
+      url: None,
       location: None,
       message: [
         "A rule has the code \"my_app/no echo\", which isn't a valid rule code. Codes name rules in `gleam.toml`, so they follow a fixed syntax.",
@@ -1806,6 +1817,7 @@ fn echo_diagnostic(span: diagnostic.Span) -> Diagnostic {
     code: "fixture/no-echo",
     severity: diagnostic.Warning,
     title: "Echo left in the code",
+    url: None,
     location: Some(Location(
       path: "src/app.gleam",
       primary: Label(span, "This prints when it runs"),

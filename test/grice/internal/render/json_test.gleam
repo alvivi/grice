@@ -1,7 +1,8 @@
 //// Tests for the JSON document, mostly as snapshots: a run with every kind
-//// of gap, a run that didn't ask for types, a fix, the stats, and a failed
-//// run's `null` root. Then escaping, checked by decoding a document back,
-//// and the render errors it shares with the human renderer.
+//// of gap, a run that didn't ask for types, a fix, the stats, each
+//// diagnostic's URL, and a failed run's `null` root. Then escaping, checked
+//// by decoding a document back, and the render errors it shares with the
+//// human renderer.
 
 import birdie
 import gleam/dynamic/decode
@@ -16,6 +17,7 @@ import grice/internal/render/human
 import grice/internal/render/json
 import grice/internal/runner
 import grice/internal/stats
+import grice/rules
 import grice/support
 
 // Runs
@@ -45,6 +47,7 @@ pub fn a_fix_test() {
       code: "fixture/concatenation",
       severity: diagnostic.Warning,
       title: "Concatenation of a literal",
+      url: None,
       location: Some(Location(
         path: "src/app.gleam",
         primary: Label(span("\"café\" <> x"), "This could be one string"),
@@ -62,6 +65,23 @@ pub fn a_fix_test() {
   let linted = runner.Linted(..linted, diagnostics: [fixed])
   let assert Ok(document) = json.run(project, linted, None)
   birdie.snap(document, title: "json: a fix")
+}
+
+// A built-in links to its section of the rule reference, and a rule with no
+// URL has `null`.
+pub fn each_diagnostic_has_its_rules_url_test() {
+  let #(project, _) = echo_run()
+  let assert Ok(linted) =
+    runner.run(project, [rules.no_echo(), fixture_rules.no_echo()])
+  let assert Ok(document) = json.run(project, linted, None)
+  assert decode_urls(document)
+    == [
+      #("fixture/no-echo", None),
+      #(
+        "grice_rules/no-echo",
+        Some("https://github.com/alvivi/grice/blob/main/docs/RULES.md#no-echo"),
+      ),
+    ]
 }
 
 pub fn a_failed_run_without_a_root_test() {
@@ -98,6 +118,7 @@ pub fn strings_are_escaped_test() {
       code: "fixture/tricky",
       severity: diagnostic.Note,
       title: tricky,
+      url: None,
       location: None,
       message: [tricky, "second"],
       hint: Some(tricky),
@@ -135,6 +156,7 @@ pub fn a_span_outside_the_source_is_a_render_error_test() {
       code: "fixture/outside",
       severity: diagnostic.Warning,
       title: "Outside",
+      url: None,
       location: Some(Location(
         path: "src/app.gleam",
         primary: Label(Span(0, 9), "here"),
@@ -167,6 +189,23 @@ fn echo_run() -> #(loader.Project, runner.Linted) {
     )
   let assert Ok(linted) = runner.run(project, [fixture_rules.no_echo()])
   #(project, linted)
+}
+
+// The code and the URL of each diagnostic of `document`, in order.
+fn decode_urls(document: String) -> List(#(String, option.Option(String))) {
+  let assert Ok(urls) =
+    gleam_json.parse(
+      document,
+      decode.at(
+        ["diagnostics"],
+        decode.list({
+          use code <- decode.field("code", decode.string)
+          use url <- decode.field("url", decode.optional(decode.string))
+          decode.success(#(code, url))
+        }),
+      ),
+    )
+  urls
 }
 
 fn decode_root(document: String) -> option.Option(String) {

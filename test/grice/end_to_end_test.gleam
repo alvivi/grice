@@ -10,7 +10,8 @@
 //// calls a function only its own `.mjs` file implements, so it can only
 //// run there. Each scenario runs on both, the test checks that both give
 //// the same exit code and streams once each fixture's absolute path is
-//// `<root>`, and the snapshot holds that outcome. The JavaScript client
+//// `<root>`, and the snapshot holds that outcome, or the test checks the
+//// parts of it it's about. The JavaScript client
 //// runs its own entry module as its own command does, on the project's
 //// configured target; every other run names its target: the Erlang
 //// client's, which isn't the project's, and the built-in rules', a module
@@ -34,8 +35,11 @@
 //// fails over that gap, runs on Erlang only.
 
 import birdie
+import gleam/dynamic/decode
 import gleam/int
+import gleam/json
 import gleam/list
+import gleam/option.{None}
 import gleam/string
 import grice/support
 
@@ -60,14 +64,23 @@ pub fn warnings_as_errors_fails_over_a_warning_test() {
 }
 
 pub fn an_invalid_configuration_has_no_result_test() {
-  on_both(
-    app,
-    toml <> "\n[tools.grice]\nnope = 1\n",
-    in: "",
-    module: "lint",
-    flags: [],
-  )
+  on_both(app, invalid_toml, in: "", module: "lint", flags: [])
   |> birdie.snap(title: "end to end: an invalid configuration has no result")
+}
+
+// grice's own diagnostics have no URL, as the loader makes them.
+pub fn an_invalid_configuration_in_json_has_no_url_test() {
+  let #(status, stdout, stderr) =
+    outcome_on_both(app, invalid_toml, "", "lint", ["--format", "json"])
+  assert status == 2
+  assert stderr == ""
+  let diagnostic = {
+    use code <- decode.field("code", decode.string)
+    use url <- decode.field("url", decode.optional(decode.string))
+    decode.success(#(code, url))
+  }
+  assert json.parse(stdout, decode.at(["diagnostics"], decode.list(diagnostic)))
+    == Ok([#("grice/invalid-config", None)])
 }
 
 pub fn an_unknown_option_is_a_usage_error_test() {
@@ -84,6 +97,7 @@ pub fn the_built_in_rules_run_with_gleam_run_m_grice_test() {
 
 pub fn strict_fails_over_a_coverage_gap_test() {
   run(erlang, toml, app <> gap, in: "", module: "lint", flags: ["--strict"])
+  |> describe
   |> birdie.snap(title: "end to end: strict fails over a coverage gap")
 }
 
@@ -104,6 +118,9 @@ grice = { path = \"../../..\" }
 glance = \">= 7.0.0 and < 8.0.0\"
 girard = \">= 4.0.2 and < 5.0.0\"
 "
+
+// `toml` with a key grice doesn't know.
+const invalid_toml = toml <> "\n[tools.grice]\nnope = 1\n"
 
 const app =
   "import gleam/int
@@ -273,16 +290,40 @@ fn on_both(
   module module: String,
   flags flags: List(String),
 ) -> String {
+  describe(outcome_on_both(app, gleam_toml, directory, module, flags))
+}
+
+// Run a scenario on both clients as `on_both` does, and give the exit code
+// and both streams they agree on.
+fn outcome_on_both(
+  app: String,
+  gleam_toml: String,
+  directory: String,
+  module: String,
+  flags: List(String),
+) -> #(Int, String, String) {
   let on_erlang = run(erlang, gleam_toml, app, directory, module, flags)
   let on_javascript = run(javascript, gleam_toml, app, directory, module, flags)
   assert on_javascript == on_erlang
   on_erlang
 }
 
+// An outcome as the snapshots show it.
+fn describe(outcome: #(Int, String, String)) -> String {
+  let #(status, stdout, stderr) = outcome
+  [
+    "exit: " <> int.to_string(status),
+    "stdout:\n" <> stdout,
+    "stderr:\n" <> stderr,
+  ]
+  |> string.join("\n\n")
+}
+
 // Write `client`'s fixture with `gleam_toml` and `app`, build it, run
 // `gleam run -m <module> -- <flags>` in its directory `directory`, and
-// describe the outcome. Only the JavaScript client's own entry module runs
-// on the configured target; every other run names the client's.
+// give its exit code and both streams, with the fixture's absolute path as
+// `<root>`. Only the JavaScript client's own entry module runs on the
+// configured target; every other run names the client's.
 fn run(
   client: Client,
   gleam_toml: String,
@@ -290,7 +331,7 @@ fn run(
   in directory: String,
   module module: String,
   flags flags: List(String),
-) -> String {
+) -> #(Int, String, String) {
   let fixture = support.fixture_directory(client.name)
   support.write_files(fixture, [
     #("gleam.toml", gleam_toml),
@@ -317,13 +358,12 @@ fn run(
       "--no-print-progress",
       ..list.append(target, ["-m", module, "--", ..flags])
     ])
-  [
-    "exit: " <> int.to_string(status),
-    "stdout:\n" <> stdout,
-    "stderr:\n" <> stderr,
-  ]
-  |> string.join("\n\n")
-  |> string.replace(support.absolute(fixture), "<root>")
+  let root = support.absolute(fixture)
+  #(
+    status,
+    string.replace(stdout, root, "<root>"),
+    string.replace(stderr, root, "<root>"),
+  )
 }
 
 // Run `gleam` in the directory `directory` of `client`'s fixture.
