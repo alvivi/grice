@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-01
 
 ### Added
 
@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks, and `--explain <code>` describes one.
 - **SARIF and GitHub output.** `--format sarif` writes a log for GitHub
   code scanning, and `--format github` annotations for GitHub Actions. See
-  [Running grice in CI](https://github.com/alvivi/grice/blob/main/docs/CI.md).
+  [Running grice in CI](https://github.com/alvivi/grice/blob/v0.5.0/docs/CI.md).
 
 ### Changed
 
@@ -211,6 +211,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and suppression comments, JSON output, a testing kit for rules, and both
   targets, Erlang and JavaScript on Node.
 
+[0.5.0]: https://github.com/alvivi/grice/releases/tag/v0.5.0
 [0.4.0]: https://github.com/alvivi/grice/releases/tag/v0.4.0
 [0.3.0]: https://github.com/alvivi/grice/releases/tag/v0.3.0
 [0.2.0]: https://github.com/alvivi/grice/releases/tag/v0.2.0
