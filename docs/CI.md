@@ -84,7 +84,7 @@ jobs:
         with:
           sarif_file: grice.sarif
           category: grice
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: grice-sarif
