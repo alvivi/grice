@@ -1,0 +1,100 @@
+---
+version: 2.0.2
+title: built-in self-assigned-field: flagged samples
+file: ./test/grice/rules/self_assigned_field_test.gleam
+test_name: self_assigned_field_flagged_samples_test
+---
+-- gleam.toml
+target = "erlang"
+-- src/app.gleam
+//// Every form self-assigned-field reports, one per function where it can.
+//// These functions never run: the module is here to be linted, and
+//// compiled by every build with `--warnings-as-errors`, which shows the
+//// compiler is silent on it.
+
+pub type Cursor {
+  Cursor(file: String, line: Int, column: Int)
+}
+
+pub type Editor {
+  Editor(cursor: Cursor, title: String, dirty: Bool, path: String)
+}
+
+/// A field set to itself, beside one that changes.
+pub fn next_line(cursor: Cursor) -> Cursor {
+  Cursor(..cursor, line: cursor.line + 1, column: cursor.column)
+}
+
+/// The only field given, set to itself, which makes a copy.
+pub fn copy(cursor: Cursor) -> Cursor {
+  Cursor(..cursor, line: cursor.line)
+}
+
+/// A chain of field accesses.
+pub fn first_line(editor: Editor) -> Cursor {
+  Cursor(..editor.cursor, file: editor.cursor.file, line: 1)
+}
+
+/// Two fields set to themselves, a finding each.
+pub fn rename(editor: Editor, title: String) -> Editor {
+  Editor(..editor, cursor: editor.cursor, title:, dirty: editor.dirty)
+}
+-- output
+warning[grice_rules/self-assigned-field]: A field set to the value it has
+   ┌─ src/app.gleam:16:43
+   │
+16 │   Cursor(..cursor, line: cursor.line + 1, column: cursor.column)
+   │                                           ^^^^^^^^^^^^^^^^^^^^^ `column` already has this value
+
+`..cursor` already copies `column` from `cursor`, so setting it to
+`cursor.column` changes nothing.
+
+Hint: Remove `column: cursor.column` from the update.
+
+warning[grice_rules/self-assigned-field]: A field set to the value it has
+   ┌─ src/app.gleam:21:20
+   │
+21 │   Cursor(..cursor, line: cursor.line)
+   │                    ^^^^^^^^^^^^^^^^^ `line` already has this value
+
+`..cursor` already copies `line` from `cursor`, so setting it to
+`cursor.line` changes nothing.
+
+Hint: The update makes a copy of `cursor`: where a new record isn't needed,
+use `cursor`. If the compiler then can't infer a type, annotate it.
+
+warning[grice_rules/self-assigned-field]: A field set to the value it has
+   ┌─ src/app.gleam:26:27
+   │
+26 │   Cursor(..editor.cursor, file: editor.cursor.file, line: 1)
+   │                           ^^^^^^^^^^^^^^^^^^^^^^^^ `file` already has this value
+
+`..editor.cursor` already copies `file` from `editor.cursor`, so setting it
+to `editor.cursor.file` changes nothing.
+
+Hint: Remove `file: editor.cursor.file` from the update.
+
+warning[grice_rules/self-assigned-field]: A field set to the value it has
+   ┌─ src/app.gleam:31:20
+   │
+31 │   Editor(..editor, cursor: editor.cursor, title:, dirty: editor.dirty)
+   │                    ^^^^^^^^^^^^^^^^^^^^^ `cursor` already has this value
+
+`..editor` already copies `cursor` from `editor`, so setting it to
+`editor.cursor` changes nothing.
+
+Hint: Remove `cursor: editor.cursor` from the update.
+
+warning[grice_rules/self-assigned-field]: A field set to the value it has
+   ┌─ src/app.gleam:31:51
+   │
+31 │   Editor(..editor, cursor: editor.cursor, title:, dirty: editor.dirty)
+   │                                                   ^^^^^^^^^^^^^^^^^^^ `dirty` already has this value
+
+`..editor` already copies `dirty` from `editor`, so setting it to
+`editor.dirty` changes nothing.
+
+Hint: Remove `dirty: editor.dirty` from the update.
+
+5 warnings in 1 module.
+

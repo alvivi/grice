@@ -23,8 +23,8 @@ grice won't be on Hex until 1.0, so each 0.x release is a tag on GitHub
 only. Everything the table below marks **Exists** has landed, with the
 corpus gate over the core packages, the benchmark and the JavaScript
 target. The default rule set has four built-in rules, the opt-in simplify
-pack five, the opt-in library pack two and the opt-in preview pack two, all
-under the `grice_rules/` prefix. The type predicates (`grice/types`) and the diagnostic builders
+pack seven, the opt-in library pack two and the opt-in preview pack two,
+all under the `grice_rules/` prefix. The type predicates (`grice/types`) and the diagnostic builders
 are still to come.
 
 ## Build and Test
@@ -84,7 +84,7 @@ notice.
 | `src/grice/internal/comments.gleam` | **Exists:** the comment scanner: each module's comments, found as glexer finds them for code glance parses, without lexing it again |
 | `src/grice/internal/typing.gleam` | **Exists:** girard integration: the order modules are typed in, the in-memory resolver and each module's type index |
 | `src/grice/internal/runner.gleam` | **Exists:** checking the rule set, planning which facts the rules need, running rules over the lint set and whole-project rules over every module, resolving reports, dropping what ignores and suppressions hide, and the coverage record with its notes |
-| `src/grice/internal/rules/` | **Exists:** one module per built-in rule, with its matching and its diagnostic text; `int_literal.gleam`, which reads glance's Int literals in every spelling for the rules that compare with one; `call.gleam`, which reads a call of a module function however it's written, nested or piped, for the simplify and preview packs; and `operands.gleam`, the function bodies that the rules claiming what an expression gives skip |
+| `src/grice/internal/rules/` | **Exists:** one module per built-in rule, with its matching and its diagnostic text; `int_literal.gleam`, which reads glance's Int literals in every spelling for the rules that compare with one; `call.gleam`, which reads a call of a module function however it's written, nested or piped, for the simplify and preview packs; and `operands.gleam`, what the rules claiming what an expression gives share: the function bodies they skip, and how a hint keeps an operand that runs code |
 | `src/grice/internal/suppress.gleam` | **Exists:** applying ignores and suppression comments, the unused- and invalid-suppression warnings, and the unused-ignore warning |
 | `src/grice/internal/suggest.gleam` | **Exists:** the known name closest to an unknown one, by edit distance in graphemes, for the "Did you mean" hints |
 | `src/grice/internal/render/human.gleam` | **Exists:** human output in a layout modelled on the compiler's, and a run's summary and stats |

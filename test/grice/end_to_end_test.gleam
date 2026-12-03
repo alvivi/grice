@@ -141,9 +141,11 @@ pub fn hidden() -> Nil {
 "
 
 // The app the default rule set runs on, with a finding for a syntax rule
-// and one for a typed rule, and a map then a flatten in `parse_positive`,
-// which only the simplify pack flags, so the run shows that
-// `gleam run -m grice` runs the default set alone.
+// and one for a typed rule, and code that only the packs flag, so the run
+// shows that `gleam run -m grice` runs the default set alone: a map then a
+// flatten in `parse_positive`, a field set to the value it has in
+// `revisit`, a length compared with 0 and an operation that is always
+// False in `has_name`, and a random number that is always 0 in `roll`.
 const built_in_app =
   "import gleam/int
 import gleam/io
@@ -170,6 +172,22 @@ fn positive(number: Int) -> Result(Int, Nil) {
     True -> Ok(number)
     False -> Error(Nil)
   }
+}
+
+pub type Visit {
+  Visit(name: String, count: Int, last: Int)
+}
+
+pub fn revisit(visit: Visit) -> Visit {
+  Visit(..visit, count: visit.count + 1, name: visit.name)
+}
+
+pub fn has_name(name: String) -> Bool {
+  string.length(name) >= 0 && False
+}
+
+pub fn roll() -> Int {
+  int.random(1)
 }
 "
 

@@ -243,6 +243,52 @@ pub fn render_wraps_paragraphs_at_75_columns_test() {
     )
 }
 
+// A code span is never broken: one with spaces that would cross column 75
+// moves to the next line whole, and one longer than 75 columns gets a line
+// of its own, as a long word does.
+pub fn wrap_keeps_a_code_span_whole_test() {
+  let words = fn(count) { string.join(list.repeat("word", count), " ") }
+  let span = "`{ let _ = check(\"a message whose words cross\") False }`"
+  assert human.wrap(words(6) <> " " <> span <> ", so it runs.")
+    == words(6) <> "\n" <> span <> ", so it runs."
+  let long = "`" <> string.repeat("x y ", 20) <> "`"
+  assert human.wrap("Write " <> long <> " here.")
+    == "Write\n" <> long <> "\nhere."
+}
+
+// Two spans on a line each wrap as one word, and a line breaks between
+// them.
+pub fn wrap_keeps_two_code_spans_whole_test() {
+  let first = "`" <> string.repeat("a ", 20) <> "`"
+  let second = "`" <> string.repeat("b ", 20) <> "`"
+  assert human.wrap("Write " <> first <> " then " <> second <> ".")
+    == "Write " <> first <> " then\n" <> second <> "."
+}
+
+// After a backtick nothing closes, the rest of the line wraps at every
+// space, as it does without one.
+pub fn wrap_breaks_after_an_unpaired_backtick_test() {
+  let words = fn(count) { string.join(list.repeat("word", count), " ") }
+  assert human.wrap("A ` and " <> words(20))
+    == "A ` and " <> words(13) <> "\n" <> words(7)
+}
+
+// A combining mark right after a backtick, which makes a grapheme of the
+// two, still opens the span.
+pub fn wrap_finds_a_backtick_before_a_combining_mark_test() {
+  let words = fn(count) { string.join(list.repeat("word", count), " ") }
+  let span = "`\u{0301}" <> string.repeat("x y ", 8) <> "`"
+  assert human.wrap(words(10) <> " " <> span <> ".")
+    == words(10) <> "\n" <> span <> "."
+}
+
+// A space with a combining mark after it is still a place to break.
+pub fn wrap_breaks_at_a_space_before_a_combining_mark_test() {
+  let words = fn(count) { string.join(list.repeat("word", count), " ") }
+  assert human.wrap(words(15) <> " \u{0301}word")
+    == words(15) <> "\n\u{0301}word"
+}
+
 pub fn render_in_colour_test() {
   let diagnostic =
     Diagnostic(

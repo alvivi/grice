@@ -30,7 +30,6 @@
 //// Rendering never guesses. Every source and span is checked first, and
 //// any problem is an error with no partial output.
 
-import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -454,11 +453,7 @@ fn row(gutter: String, content: String) -> String {
 // valid UTF-8. They're decoded keeping a leading byte order mark, which
 // the source row shows as the file holds it.
 fn slice(source: LineIndex, start: Int, end: Int) -> String {
-  line_index.source(source)
-  |> bit_array.from_string
-  |> bit_array.slice(start, end - start)
-  |> result.try(line_index.decode)
-  |> result.unwrap("")
+  line_index.slice(source, start, end) |> result.unwrap("")
 }
 
 // Widths are terminal columns, with a tab stop every 4 columns. Escape
@@ -671,17 +666,70 @@ pub fn stats(stats: Stats) -> String {
 //
 // Each line of a paragraph is filled greedily up to 75 columns, the width
 // the compiler wraps its text to. Words are never cut, so one longer than
-// that gets a line of its own.
+// that gets a line of its own. A code span, from a backtick to the next
+// backtick on the same line, is never broken either: it wraps as one word,
+// so code a hint asks to write reads in the terminal as it's written.
 
-/// Fill each line of `text` up to 75 columns, as message paragraphs are.
+/// Fill each line of `text` up to 75 columns, as message paragraphs are,
+/// breaking only at spaces outside code spans.
 pub fn wrap(text: String) -> String {
   text
-  |> string.split("\n")
+  |> split_at(10)
   |> list.map(fn(line) {
-    let #(lines, current) = list.fold(string.split(line, " "), #([], ""), fill)
+    let #(lines, current) = list.fold(words(line), #([], ""), fill)
     string.join(list.reverse([current, ..lines]), "\n")
   })
   |> string.join("\n")
+}
+
+// The words of a line, split at its spaces, but a code span and the text
+// joined to it make one word, its spaces kept as they are. After a backtick
+// that no other backtick on the line closes, the rest of the line splits
+// at every space.
+fn words(line: String) -> List(String) {
+  let #(words, open) =
+    list.fold(split_at(line, 32), #([], []), fn(state, piece) {
+      let #(words, open) = state
+      // An odd number of backticks opens a span, or closes the open one.
+      let toggles = int.is_odd(backticks(piece))
+      case open, toggles {
+        [], False -> #([piece, ..words], [])
+        [], True -> #(words, [piece])
+        [_, ..], False -> #(words, [piece, ..open])
+        [_, ..], True -> #(
+          [string.join(list.reverse([piece, ..open]), " "), ..words],
+          [],
+        )
+      }
+    })
+  list.reverse(list.append(open, words))
+}
+
+// `text` split at each `separator`, the code of an ASCII character, found
+// by codepoint: a combining mark after one makes a grapheme of the two,
+// which a split by grapheme, as `string.split` does on Erlang, wouldn't
+// find.
+fn split_at(text: String, separator: Int) -> List(String) {
+  let #(parts, current) =
+    list.fold(string.to_utf_codepoints(text), #([], []), fn(state, codepoint) {
+      let #(parts, current) = state
+      case string.utf_codepoint_to_int(codepoint) == separator {
+        True -> #(
+          [string.from_utf_codepoints(list.reverse(current)), ..parts],
+          [],
+        )
+        False -> #(parts, [codepoint, ..current])
+      }
+    })
+  list.reverse([string.from_utf_codepoints(list.reverse(current)), ..parts])
+}
+
+// How many backticks `text` holds, counted by codepoint, as `split_at`
+// finds its separators.
+fn backticks(text: String) -> Int {
+  text
+  |> string.to_utf_codepoints
+  |> list.count(fn(codepoint) { string.utf_codepoint_to_int(codepoint) == 96 })
 }
 
 const wrap_width = 75

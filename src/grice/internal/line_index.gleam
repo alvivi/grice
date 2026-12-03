@@ -271,6 +271,23 @@ pub fn line_slice(index: LineIndex, line: Int) -> BitArray {
   bit_array.slice(index.bytes, start, end - start) |> result.unwrap(<<>>)
 }
 
+/// The text of the source's bytes from `start` up to `end`, as `decode`
+/// reads it, or `Error(Nil)` when they fall outside the source or split a
+/// character.
+pub fn slice(index: LineIndex, start: Int, end: Int) -> Result(String, Nil) {
+  slice_bytes(index, start, end) |> result.try(decode)
+}
+
+/// The source's bytes from `start` up to `end`, or `Error(Nil)` when they
+/// fall outside the source.
+pub fn slice_bytes(
+  index: LineIndex,
+  start: Int,
+  end: Int,
+) -> Result(BitArray, Nil) {
+  bit_array.slice(index.bytes, start, end - start)
+}
+
 /// What glance's offsets into the source count: bytes always on Erlang,
 /// and on JavaScript for a source that's all ASCII, where they're the
 /// same; UTF-16 code units otherwise.

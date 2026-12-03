@@ -64,10 +64,10 @@ warning[grice/unused-suppression]: Unused suppression
 This suppression hides nothing: no diagnostic of the rule `fixture/no-echo`
 is left to hide on line 8, the next line of code.
 
-Hint: Fix the suppression, or remove it. Write `// grice-ignore <rule
-code>: <reason>` on its own line, above the code it covers, or `//
-grice-ignore-file <rule code>: <reason>` before the module's first line of
-code to cover the whole module.
+Hint: Fix the suppression, or remove it. Write
+`// grice-ignore <rule code>: <reason>` on its own line, above the code it
+covers, or `// grice-ignore-file <rule code>: <reason>` before the module's
+first line of code to cover the whole module.
 
 warning[grice/invalid-suppression]: Invalid suppression
    ┌─ src/app.gleam:12:1
@@ -118,8 +118,8 @@ which this module imports. No module of the project or of its dependencies
 has that name. Types that depend on it may be incomplete, so typed rules
 get no answers in this module.
 
-Hint: Check the import. If the module belongs to a dependency, `gleam deps
-download` fetches its sources.
+Hint: Check the import. If the module belongs to a dependency,
+`gleam deps download` fetches its sources.
 
 1 error, 3 warnings and 6 notes in 5 modules, 1 hidden by ignores and
 suppressions.
