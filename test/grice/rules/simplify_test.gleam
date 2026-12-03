@@ -19,6 +19,8 @@ pub fn simplify_has_each_rule_once_as_a_warning_test() {
       "grice_rules/filter-then-length",
       "grice_rules/reverse-then-first",
       "grice_rules/fold-plus",
+      "grice_rules/constant-result-operation",
+      "grice_rules/self-assigned-field",
     ]
   assert list.map(rules.simplify(), rule.url)
     == list.map(codes, support.built_in_url)
@@ -43,7 +45,9 @@ pub fn simplify_runs_beside_the_default_set_test() {
 
 // A module with one finding for each rule of the pack, in the order of the
 // pack, and none for the default set. Its fold adds as `int.sum` does on
-// JavaScript, the one form fold-plus reads on both targets.
+// JavaScript, the one form fold-plus reads on both targets, and its
+// constant operation is a Bool one, which constant-result-operation reads
+// on both targets too.
 const one_finding_each =
   "import gleam/list
 import gleam/result
@@ -66,6 +70,18 @@ pub fn latest(scores: List(Int)) -> Result(Int, Nil) {
 
 pub fn total(scores: List(Int)) -> Int {
   list.fold(scores, 0, fn(total, score) { score + total })
+}
+
+pub fn never(ready: Bool) -> Bool {
+  ready && False
+}
+
+pub type Score {
+  Score(name: String, points: Int, rank: Int)
+}
+
+pub fn scored(score: Score, points: Int) -> Score {
+  Score(..score, points:, name: score.name)
 }
 "
 

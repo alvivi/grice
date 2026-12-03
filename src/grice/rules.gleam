@@ -36,11 +36,12 @@
 //// describes each rule.
 ////
 //// `simplify` is an opt-in pack, which `gleam run -m grice` doesn't run:
-//// rules for code that is correct but takes the long way round, where the
-//// standard library has one function that does the same on the target
-//// grice lints for (see `fold_plus` for code also built for JavaScript).
-//// No rule is in more than one set, so a project adds the pack to the
-//// default set in an entry module of its own:
+//// rules for code that is correct but takes the long way round, where
+//// shorter code does the same on the target grice lints for: one standard
+//// library function, or less code (see `fold_plus` and
+//// `constant_result_operation` for code also built for JavaScript). No rule
+//// is in more than one set, so a project adds the pack to the default set
+//// in an entry module of its own:
 ////
 //// ```gleam
 //// import gleam/list
@@ -89,6 +90,7 @@ import gleam/list
 import gleam/string
 import grice/internal/rules/check_then_assert
 import grice/internal/rules/constant_length_comparison
+import grice/internal/rules/constant_result_operation
 import grice/internal/rules/filter_then_length
 import grice/internal/rules/fold_plus
 import grice/internal/rules/ineffective_double_comparison
@@ -100,6 +102,7 @@ import grice/internal/rules/no_echo
 import grice/internal/rules/no_length_for_emptiness
 import grice/internal/rules/random_always_zero
 import grice/internal/rules/reverse_then_first
+import grice/internal/rules/self_assigned_field
 import grice/rule.{type Rule}
 
 /// The default set, which `gleam run -m grice` runs: every rule below, in
@@ -236,10 +239,15 @@ pub fn check_then_assert() -> Rule {
 
 /// The simplify pack, an opt-in set that `gleam run -m grice` doesn't run:
 /// every rule below this one, in the order they're listed. Each flags code
-/// that a single standard library function does in one call, with the same
-/// result on the target grice lints for, and calls any function passed to
-/// it the same way. `fold_plus` says what code also built for JavaScript
-/// can see.
+/// that is correct but takes the long way round, where shorter code does
+/// the same: one standard library function, or less code, such as an
+/// operation whose result its constant operand decides, or a field set to
+/// the value it has. Each rewrite it suggests gives the same result on the
+/// target grice lints for, calls any function passed to it the same way,
+/// and keeps any code it would drop that runs; where code it drops was all
+/// that fixed a type, its hint says to annotate it. `fold_plus` and
+/// `constant_result_operation` say what code also built for JavaScript can
+/// see.
 pub fn simplify() -> List(Rule) {
   in_set(SimplifyPack)
 }
@@ -384,6 +392,69 @@ pub fn reverse_then_first() -> Rule {
 /// in the rule reference.
 pub fn fold_plus() -> Rule {
   documented(fold_plus.rule())
+}
+
+/// `grice_rules/constant-result-operation`: an operation whose result its
+/// constant operand decides: `e && False` and `False && e`, always False;
+/// `e || True` and `True || e`, always True; `!True` and `!False`; and on a
+/// project whose target is Erlang, `e * 0` and `0 * e`, always 0. The value
+/// says the same in less code: the hint writes it where the other operand
+/// is plain or never runs, and keeps an operand that runs code exactly
+/// once, as in `{ let _ = check(x) False }`. Clause guards are left alone.
+///
+/// On JavaScript an Int past about 1.8e308 is Infinity, and Infinity times
+/// 0 is NaN, so the rule reads the products only on a project whose target
+/// is Erlang. Code built for JavaScript from such a project gets every
+/// finding, and can see that difference.
+///
+/// Flagged:
+///
+/// ```gleam
+/// pub fn is_enabled(flags: Flags) -> Bool {
+///   False && flags.beta
+/// }
+/// ```
+///
+/// Fixed:
+///
+/// ```gleam
+/// pub fn is_enabled(_flags: Flags) -> Bool {
+///   False
+/// }
+/// ```
+///
+/// [constant-result-operation](https://github.com/alvivi/grice/blob/main/docs/RULES.md#constant-result-operation)
+/// in the rule reference.
+pub fn constant_result_operation() -> Rule {
+  documented(constant_result_operation.rule())
+}
+
+/// `grice_rules/self-assigned-field`: a field of a record update set to
+/// the value it already has, as in `Cursor(..cursor, column: cursor.column)`,
+/// where `..cursor` copies `column` already. It reads updates of the
+/// module's own constructors that give fewer fields than the constructor
+/// has.
+///
+/// Flagged, where `Cursor` has more fields than `line` and `column`:
+///
+/// ```gleam
+/// pub fn next_line(cursor: Cursor) -> Cursor {
+///   Cursor(..cursor, line: cursor.line + 1, column: cursor.column)
+/// }
+/// ```
+///
+/// Fixed:
+///
+/// ```gleam
+/// pub fn next_line(cursor: Cursor) -> Cursor {
+///   Cursor(..cursor, line: cursor.line + 1)
+/// }
+/// ```
+///
+/// [self-assigned-field](https://github.com/alvivi/grice/blob/main/docs/RULES.md#self-assigned-field)
+/// in the rule reference.
+pub fn self_assigned_field() -> Rule {
+  documented(self_assigned_field.rule())
 }
 
 /// The library pack, an opt-in set that `gleam run -m grice` doesn't run:
@@ -627,6 +698,18 @@ pub fn builtins() -> List(Builtin) {
       set: SimplifyPack,
       added: AddedIn("0.3.0"),
       summary: "A `list.fold` that sums a list of ints from 0, for `int.sum`.",
+    ),
+    Builtin(
+      rule: constant_result_operation(),
+      set: SimplifyPack,
+      added: Unreleased,
+      summary: "An operation whose result a constant operand decides, such as `e && False`, `!True`, or `e * 0` on Erlang, for its value.",
+    ),
+    Builtin(
+      rule: self_assigned_field(),
+      set: SimplifyPack,
+      added: Unreleased,
+      summary: "A field of a record update set to the value it already has, as in `Point(..point, x: point.x)`.",
     ),
     Builtin(
       rule: internal_type_in_public_api(),

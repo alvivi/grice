@@ -1,0 +1,368 @@
+---
+version: 2.0.2
+title: built-in constant-result-operation: flagged samples
+file: ./test/grice/rules/constant_result_operation_test.gleam
+test_name: constant_result_operation_flagged_samples_on_erlang_test
+---
+-- gleam.toml
+target = "erlang"
+-- src/app.gleam
+//// Every form constant-result-operation reports, one per function, on a
+//// project whose target is Erlang. On one whose target is JavaScript, it
+//// reports only the Bool forms, before `product`. These functions never
+//// run: the module is here to be linted, and compiled by every build with
+//// `--warnings-as-errors`, which shows the compiler is silent on it.
+
+import gleam/io
+import gleam/list
+
+pub type Point {
+  Point(x: Int, y: Int)
+}
+
+pub fn check(count: Int) -> Bool {
+  count > 1
+}
+
+pub fn check_name(name: String) -> Bool {
+  name != ""
+}
+
+/// `False` after a variable, which runs first.
+pub fn and_false(ready: Bool) -> Bool {
+  ready && False
+}
+
+/// `False` first, so the variable never runs.
+pub fn false_and(ready: Bool) -> Bool {
+  False && ready
+}
+
+/// `True` after a comparison, which runs first.
+pub fn or_true(count: Int) -> Bool {
+  count > 1 || True
+}
+
+/// `True` first, so the call never runs.
+pub fn true_or(count: Int) -> Bool {
+  True || check(count)
+}
+
+/// A call that runs first, which the hint keeps.
+pub fn call_and_false(count: Int) -> Bool {
+  check(count) && False
+}
+
+/// Negated `True`.
+pub fn not_true() -> Bool {
+  !True
+}
+
+/// Negated `False`.
+pub fn not_false() -> Bool {
+  !False
+}
+
+/// A block with an effect, which the hint keeps, with “café” before it
+/// and in it.
+pub fn block_and_false(ready: Bool) -> Bool {
+  {
+    io.println("café")
+    ready
+  }
+  && False
+}
+
+/// A bit array in a comparison, whose segments can fail.
+pub fn bits_and_false(count: Int) -> Bool {
+  <<0:size(count)>> == <<>> && False
+}
+
+/// Float arithmetic, which raises on Erlang when it overflows.
+pub fn float_or_true(size: Float) -> Bool {
+  size *. 2.0 >. 1.0 || True
+}
+
+/// A concatenation, which raises on JavaScript for a string past its
+/// length limit.
+pub fn concatenation_and_false(name: String) -> Bool {
+  name <> "a" == "" && False
+}
+
+/// A call with “é” in it and before it on its line, which the hint keeps
+/// exactly.
+pub fn non_ascii_and_false(name: String) -> Bool {
+  name == "é" || check_name("é") && False
+}
+
+/// A call whose string crosses the hint's wrapping margin, which wraps
+/// whole.
+pub fn long_and_false() -> Bool {
+  check_name("a message whose words cross the margin") && False
+}
+
+/// A call with a backtick in it, which the hint names rather than writes.
+pub fn backtick_and_false() -> Bool {
+  check_name("a `quoted` word") && False
+}
+
+/// A product with 0, on Erlang.
+pub fn product(count: Int) -> Int {
+  count * 0
+}
+
+/// 0 first.
+pub fn zero_first(point: Point) -> Int {
+  0 * point.x
+}
+
+/// 0 in another spelling.
+pub fn spelled_zero(count: Int) -> Int {
+  count * 0x0
+}
+
+/// A call that runs first, which the hint keeps.
+pub fn call_times_zero(items: List(Int)) -> Int {
+  list.length(items) * 0
+}
+
+/// A product inside a sum.
+pub fn in_a_sum(total: Int, count: Int) -> Int {
+  total + { count * 0 }
+}
+-- output
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:24:3
+   │
+24 │   ready && False
+   │   ^^^^^^^^^^^^^^ always False
+
+`False` on the right of `&&` makes it always False: once the left side has
+run, the result is False whatever it gave.
+
+Hint: Write `False` in place of the `&&`. If the compiler then can't infer
+a type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:29:3
+   │
+29 │   False && ready
+   │   ^^^^^^^^^^^^^^ always False
+
+`False` on the left of `&&` makes it always False, and the right side never
+runs.
+
+Hint: The right side never runs: write `False`. If the compiler then can't
+infer a type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:34:3
+   │
+34 │   count > 1 || True
+   │   ^^^^^^^^^^^^^^^^^ always True
+
+`True` on the right of `||` makes it always True: once the left side has
+run, the result is True whatever it gave.
+
+Hint: Write `True` in place of the `||`. If the compiler then can't infer a
+type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:39:3
+   │
+39 │   True || check(count)
+   │   ^^^^^^^^^^^^^^^^^^^^ always True
+
+`True` on the left of `||` makes it always True, and the right side never
+runs.
+
+Hint: The right side never runs: write `True`. If the compiler then can't
+infer a type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:44:3
+   │
+44 │   check(count) && False
+   │   ^^^^^^^^^^^^^^^^^^^^^ always False
+
+`False` on the right of `&&` makes it always False: once the left side has
+run, the result is False whatever it gave.
+
+Hint: Write `{ let _ = check(count) False }` in place of the `&&`, so the
+left side still runs. If the compiler then can't infer a type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:49:3
+   │
+49 │   !True
+   │   ^^^^^ always False
+
+`!True` is always False.
+
+Hint: Write `False`.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:54:3
+   │
+54 │   !False
+   │   ^^^^^^ always True
+
+`!False` is always True.
+
+Hint: Write `True`.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:60:3
+   │
+60 │   {
+   │   ^ always False
+
+`False` on the right of `&&` makes it always False: once the left side has
+run, the result is False whatever it gave.
+
+Hint: Write a block in place of the `&&` that keeps the left side once,
+with `let _ =`, then gives `False`. If the compiler then can't infer a
+type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:69:3
+   │
+69 │   <<0:size(count)>> == <<>> && False
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ always False
+
+`False` on the right of `&&` makes it always False: once the left side has
+run, the result is False whatever it gave.
+
+Hint: Write `{ let _ = <<0:size(count)>> == <<>> False }` in place of the
+`&&`, so the left side still runs. If the compiler then can't infer a type,
+annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:74:3
+   │
+74 │   size *. 2.0 >. 1.0 || True
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^ always True
+
+`True` on the right of `||` makes it always True: once the left side has
+run, the result is True whatever it gave.
+
+Hint: Write `{ let _ = size *. 2.0 >. 1.0 True }` in place of the `||`, so
+the left side still runs. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:80:3
+   │
+80 │   name <> "a" == "" && False
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^ always False
+
+`False` on the right of `&&` makes it always False: once the left side has
+run, the result is False whatever it gave.
+
+Hint: Write `{ let _ = name <> "a" == "" False }` in place of the `&&`, so
+the left side still runs. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:86:18
+   │
+86 │   name == "é" || check_name("é") && False
+   │                  ^^^^^^^^^^^^^^^^^^^^^^^^ always False
+
+`False` on the right of `&&` makes it always False: once the left side has
+run, the result is False whatever it gave.
+
+Hint: Write `{ let _ = check_name("é") False }` in place of the `&&`, so
+the left side still runs. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:92:3
+   │
+92 │   check_name("a message whose words cross the margin") && False
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ always False
+
+`False` on the right of `&&` makes it always False: once the left side has
+run, the result is False whatever it gave.
+
+Hint: Write
+`{ let _ = check_name("a message whose words cross the margin") False }` in
+place of the `&&`, so the left side still runs. If the compiler then can't
+infer a type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+   ┌─ src/app.gleam:97:3
+   │
+97 │   check_name("a `quoted` word") && False
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ always False
+
+`False` on the right of `&&` makes it always False: once the left side has
+run, the result is False whatever it gave.
+
+Hint: Write a block in place of the `&&` that keeps the left side once,
+with `let _ =`, then gives `False`. If the compiler then can't infer a
+type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+    ┌─ src/app.gleam:102:3
+    │
+102 │   count * 0
+    │   ^^^^^^^^^ always 0
+
+On Erlang, where an Int has no bound, an Int times 0 is always 0: once the
+left side has run, the product is 0 whatever it gave.
+
+Hint: Write `0` in place of the product. If the compiler then can't infer a
+type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+    ┌─ src/app.gleam:107:3
+    │
+107 │   0 * point.x
+    │   ^^^^^^^^^^^ always 0
+
+On Erlang, where an Int has no bound, 0 times an Int is always 0: once the
+right side has run, the product is 0 whatever it gave.
+
+Hint: Write `0` in place of the product. If the compiler then can't infer a
+type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+    ┌─ src/app.gleam:112:3
+    │
+112 │   count * 0x0
+    │   ^^^^^^^^^^^ always 0
+
+On Erlang, where an Int has no bound, an Int times 0 is always 0: once the
+left side has run, the product is 0 whatever it gave.
+
+Hint: Write `0` in place of the product. If the compiler then can't infer a
+type, annotate it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+    ┌─ src/app.gleam:117:3
+    │
+117 │   list.length(items) * 0
+    │   ^^^^^^^^^^^^^^^^^^^^^^ always 0
+
+On Erlang, where an Int has no bound, an Int times 0 is always 0: once the
+left side has run, the product is 0 whatever it gave.
+
+Hint: Write `{ let _ = list.length(items) 0 }` in place of the product, so
+the left side still runs. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/constant-result-operation]: An operation with a constant result
+    ┌─ src/app.gleam:122:13
+    │
+122 │   total + { count * 0 }
+    │             ^^^^^^^^^ always 0
+
+On Erlang, where an Int has no bound, an Int times 0 is always 0: once the
+left side has run, the product is 0 whatever it gave.
+
+Hint: Write `0` in place of the product. If the compiler then can't infer a
+type, annotate it.
+
+19 warnings in 1 module.
+

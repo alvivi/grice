@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kin) and `grice_rules/random-always-zero` (`int.random(1)` and its kin).
   [How the sets change](https://github.com/alvivi/grice/blob/main/docs/RULES.md#how-the-sets-change)
   says how rules move between sets.
+- **More simplify rules.** `grice_rules/constant-result-operation` flags an
+  operation whose result a constant operand decides, such as `e && False`,
+  and `grice_rules/self-assigned-field` a record update field set to the
+  value it already has.
 
 ## [0.5.0] - 2026-12-01
 

@@ -13,7 +13,7 @@ which this module imports. No module of the project or of its dependencies
 has that name. Types that depend on it may be incomplete, so typed rules
 get no answers in this module.
 
-Hint: Check the import. If the module belongs to a dependency, `gleam deps
-download` fetches its sources.
+Hint: Check the import. If the module belongs to a dependency,
+`gleam deps download` fetches its sources.
 
 

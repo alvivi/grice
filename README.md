@@ -88,10 +88,11 @@ gleam run --target javascript -m grice
 
 The simplify pack is a second set of built-in rules, which
 `gleam run -m grice` doesn't run: code that is correct but takes the long
-way round, where one standard library function does the same, with the same
-result on the target grice lints for. fold-plus's rewrite can give a NaN
-sum other bits in code also built for JavaScript, as its section of the
-reference says:
+way round, where shorter code does the same, one standard library function
+or less code, with the same result on the target grice lints for. Code
+also built for JavaScript can see a difference in fold-plus's rewrite and
+constant-result-operation's products, as their sections of the reference
+say:
 
 - `grice_rules/map-then-flatten`: `result.map` then `result.flatten`, or
   `option.map` then `option.flatten`, for `result.try` or `option.then`.
@@ -103,6 +104,11 @@ reference says:
   `list.last`.
 - `grice_rules/fold-plus`: a `list.fold` that sums a list of ints from 0,
   for `int.sum`.
+- `grice_rules/constant-result-operation`: an operation whose result a
+  constant operand decides, such as `e && False`, `!True`, or `e * 0` on
+  Erlang, for its value.
+- `grice_rules/self-assigned-field`: a field of a record update set to the
+  value it already has, as in `Point(..point, x: point.x)`.
 
 To run it, add `rules.simplify()` to the default set in an entry module of
 your own, as [Running your own rules](#running-your-own-rules) shows:

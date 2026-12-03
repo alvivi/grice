@@ -25,16 +25,21 @@ A rule is in the default set only when it passes five tests:
 
 A pack's rules pass tests 1, 2 and 4, and a project opts in to them. The
 simplify pack's rules flag code that no Gleam source calls wrong (test 3):
-code that is correct but takes the long way round, where one standard
-library function does the same. Each rewrite it suggests gives the same
-result, and calls any function passed to it the same way, fold-plus's on
-the target grice lints for (see [fold-plus](#fold-plus)). The library
-pack's rules are about what a package published to Hex offers its users,
-so they matter to a library and not to every project, and they report only
-on the modules under `src/`, which is what a package publishes. The
-preview pack's rules find bugs: each passes tests 1 to 4 and has found a
-bug in real Gleam code, and waits there for the evidence the default set
-asks for (see [How the sets change](#how-the-sets-change)).
+code that is correct but takes the long way round, where shorter code does
+the same: one standard library function, or less code, such as an
+operation whose result its constant operand decides, or a field set to the
+value it has. Each rewrite it suggests gives the same result on the target
+grice lints for (see [fold-plus](#fold-plus) and
+[constant-result-operation](#constant-result-operation) for code also built
+for JavaScript), calls any function passed to it the same way, and keeps
+any code it would drop that runs; where code it drops was all that fixed a
+type, its hint says to annotate it. The library pack's rules are about what
+a package published to Hex offers its users, so they matter to a library
+and not to every project, and they report only on the modules under
+`src/`, which is what a package publishes. The preview pack's rules find
+bugs: each passes tests 1 to 4 and has found a bug in real Gleam code, and
+waits there for the evidence the default set asks for (see
+[How the sets change](#how-the-sets-change)).
 
 A rule that is cited but sometimes wrong to apply doesn't belong in any
 built-in set: write it as a rule of your own.
@@ -174,20 +179,32 @@ echo step
 | [`grice_rules/filter-then-length`](#filter-then-length) | `list.filter` then `list.length`, for `list.count`. |
 | [`grice_rules/reverse-then-first`](#reverse-then-first) | `list.reverse` then `list.first`, for `list.last`. |
 | [`grice_rules/fold-plus`](#fold-plus) | A `list.fold` that sums a list of ints from 0, for `int.sum`. |
+| [`grice_rules/constant-result-operation`](#constant-result-operation) | An operation whose result a constant operand decides, such as `e && False`, `!True`, or `e * 0` on Erlang, for its value. |
+| [`grice_rules/self-assigned-field`](#self-assigned-field) | A field of a record update set to the value it already has, as in `Point(..point, x: point.x)`. |
 
-Each rule finds the functions by what [girard](https://hexdocs.pm/girard)
-resolved the calls to, and reads a call however it's written: nested, as
+Each rule flags code that is correct but takes the long way round, where
+shorter code does the same: one standard library function, for the first
+five, or less code: an operation whose result its constant operand
+decides, or a field set to the value it has. Each rewrite it suggests gives
+the same result on the target grice lints for, calls any function passed to
+it the same way, and keeps any code it would drop that runs. Where code a
+hint drops was all that fixed a type, the compiler may then ask for an
+annotation, so the hint says to add one.
+
+The five rules that read calls, map-then-flatten to fold-plus, find the
+functions by what [girard](https://hexdocs.pm/girard)
+resolved the calls to, and read a call however it's written: nested, as
 in `result.flatten(result.map(r, f))`; piped, as in
 `r |> result.map(f) |> result.flatten`, with or without empty parentheses;
-or piped into a capture, as in `f |> result.map(r, _)`. It doesn't join
+or piped into a capture, as in `f |> result.map(r, _)`. They don't join
 two calls that something stands between: a block, as in
 `result.flatten({ result.map(r, f) })`, a callback supplied by `use`, or a
-value bound with `let` first. Nor does it read a capture nothing is piped
+value bound with `let` first. Nor do they read a capture nothing is piped
 into. A whole composition inside a block is still read. Where girard has no
-answer, it stays silent.
+answer, they stay silent.
 
-A finding's label covers the calls the rewrite replaces, without the value
-piped into them. Its hint names the function to call and the call to drop,
+Their findings' labels cover the calls the rewrite replaces, without the
+value piped into them. A hint names the function to call and the call to drop,
 as an edit in place, so the arguments are still evaluated in the order they
 were (a call's labelled arguments are evaluated in its function's parameter
 order, whatever order they're written in), and when the replaced call
@@ -210,7 +227,7 @@ pub fn port(text: String) -> Result(Int, Nil) {
 }
 ```
 
-**The standard library it assumes.** The hints name functions of
+**The standard library they assume.** Their hints name functions of
 gleam_stdlib, and the rules don't check that the linted project's stdlib
 has them. A project that runs grice with `gleam run` depends on grice, which
 requires stdlib 0.44.0 or later, so it has them all. A project linted
@@ -786,6 +803,146 @@ pub fn total(prices: List(Int)) -> Int {
 **Suppressing it.** The rewrite gives the same sum, so a finding is worth
 fixing. To keep the fold, put
 `// grice-ignore grice_rules/fold-plus: <reason>` on the line above it.
+
+## constant-result-operation
+
+`grice_rules/constant-result-operation` reports an operation whose result
+one of its operands decides, whatever the other gives:
+
+- `e && False` and `False && e`, always False;
+- `e || True` and `True || e`, always True;
+- `!True`, always False, and `!False`, always True;
+- on a project whose target is Erlang, `e * 0` and `0 * e`, always 0, with
+  the 0 in any spelling, such as `0x0`.
+
+`True` and `False` are read as written bare, which in code the compiler
+accepts makes them Bool's. The rule reads the syntax tree and needs no
+types.
+
+**Why.** The constant decides the result, so the operation says in more
+code what its value says in less. Real code has written `acc && False` in
+a fold, `False && res`, and `acc + { a * 0 }` in a sum.
+
+On JavaScript, where an Int is a number, an Int past about 1.8e308 is
+Infinity, and Infinity times 0 is NaN, so a product with 0 isn't always 0
+there: the rule reads the products only on a project whose target is
+Erlang. The target is the one in `gleam.toml`, the one grice lints for:
+code of a project configured for Erlang, or with no target, gets every
+finding even when it's also built for JavaScript, as a library a
+JavaScript project uses or with `gleam run --target javascript`, and there
+an Int that overflowed can tell the difference.
+
+Flagged:
+
+```gleam
+pub fn is_enabled(flags: Flags) -> Bool {
+  False && flags.beta
+}
+```
+
+Fixed:
+
+```gleam
+pub fn is_enabled(_flags: Flags) -> Bool {
+  False
+}
+```
+
+**The hint.** It writes the value in place of the operation. Where the
+other operand runs first, in `e && False`, `e || True`, `e * 0` and
+`0 * e`, and runs code, the hint keeps it, exactly as written and once:
+`check(x) && False` becomes `{ let _ = check(x) False }`. An operand runs
+code unless it only reads values: a literal, a variable, a field access or
+tuple index, a tuple, list, constructor call or record update of such
+values, `!` or `-` of one, or an Int, Bool or comparison operator of them.
+A call, a pipe, a block, a `case`, a function, a bit array, `echo`,
+`panic`, `todo`, Float arithmetic, which raises on Erlang when it
+overflows, and `<>`, which raises on JavaScript for a string past its
+length limit, all run code. An operand over several lines, or one that
+holds a backtick, is named rather than printed: the hint says to keep that
+side once, with `let _ =`, in a block that then gives the value. Where the other operand never runs, in
+`False && e` and `True || e`, the hint drops it.
+
+Code a hint drops can be all that fixed a type. In
+`fn enabled(flag) { False && flag }`, `flag` is a Bool, and in
+`fn enabled(flag) { False }` it can be anything, which the compiler may
+not accept where the function is used. So every hint for `&&`, `||` and
+`*` ends "If the compiler then can't infer a type, annotate it.": annotate
+the parameter, as in `fn enabled(flag: Bool)`, or the value passed in.
+
+**What it leaves alone.**
+
+- Every clause guard. On Erlang, an operand that raises in a guard makes
+  the guard fail instead of crashing, so `_ if x *. x >. 0.0 || True` is
+  False there for a large `x`, and a guard can't hold the block a hint
+  would write.
+- `True && e`, `e || False` and `e * 1`, which give the other operand, and
+  Float arithmetic, such as `x *. 0.0`.
+- Products on a project whose target is JavaScript.
+- The body of a function that an `@external` for the project's target
+  replaces, which never runs there.
+
+**Suppressing it.** To keep an operation, put
+`// grice-ignore grice_rules/constant-result-operation: <reason>` on the
+line above it.
+
+## self-assigned-field
+
+`grice_rules/self-assigned-field` reports a field of a record update set
+to the value it already has: `f: b.f` in `C(..b, f: b.f)`, where `b` is a
+variable or a chain of field accesses on one, such as `editor.cursor`, and
+the value is the same chain followed by the field's own label. Each such
+field is a finding. The rule reads the syntax tree and needs no types.
+
+`C` must be a constructor the module defines, written unqualified, and the
+update must give fewer fields than `C` has, so the module's own types say
+how many fields that is.
+
+**Why.** `..b` copies from `b` every field the update doesn't give, so
+`f: b.f` sets `f` to the value it would have anyway, and removing it
+changes nothing.
+
+Flagged, where `Cursor` has more fields than `line` and `column`:
+
+```gleam
+pub fn next_line(cursor: Cursor) -> Cursor {
+  Cursor(..cursor, line: cursor.line + 1, column: cursor.column)
+}
+```
+
+Fixed:
+
+```gleam
+pub fn next_line(cursor: Cursor) -> Cursor {
+  Cursor(..cursor, line: cursor.line + 1)
+}
+```
+
+**A copy.** When every field the update gives is set to the value it has,
+as in `Cursor(..cursor, line: cursor.line)`, the update makes a copy of
+`cursor`, and the hint says to use `cursor` where a new record isn't
+needed. Only foreign code can tell a copy from the record it copies, as
+JavaScript's `===` does. The update can also be all that fixed `cursor`'s
+type: in `fn copy(cursor) { Cursor(..cursor, line: cursor.line) }` it's a
+`Cursor`, and in `fn copy(cursor) { cursor }` it can be anything, so that
+hint ends "If the compiler then can't infer a type, annotate it.", as in
+`fn copy(cursor: Cursor) -> Cursor`. Removing one field of several keeps
+the update, whose `..cursor` still fixes the type.
+
+**What it leaves alone.**
+
+- An update that gives every field of its constructor, which the compiler
+  already reports as a redundant record update.
+- A constructor of another module, written qualified or imported, whose
+  fields grice can't count.
+- A shorthand field, `f:`, which names the variable `f`; a value read from
+  another record or another field; and a new value.
+- The body of a function that an `@external` for the project's target
+  replaces, which never runs there.
+
+**Suppressing it.** To keep a field, put
+`// grice-ignore grice_rules/self-assigned-field: <reason>` on the line
+above it.
 
 ## internal-type-in-public-api
 
