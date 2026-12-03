@@ -1,6 +1,6 @@
-//// Calls of module functions, as the simplify pack's rules read them: the
-//// function girard resolved the callee to, and the arguments in source
-//// order, however the call is written.
+//// Calls of module functions, as the simplify and preview packs' rules
+//// read them: the function girard resolved the callee to, and the
+//// arguments in source order, however the call is written.
 ////
 //// A call is read in four forms:
 ////
@@ -25,9 +25,11 @@
 //// right-hand side of a pipe, which is one argument short on its own, from
 //// being read a second time when the walk reaches it.
 ////
-//// The module also holds what the pack's rules share beyond reading a
-//// call: a call of a call, the hint's sentences on labels, and the rule
-//// that stays silent inside the function its hint recommends.
+//// The module also holds what the simplify pack's rules share beyond
+//// reading a call: a call of a call, the hint's sentences on labels, and
+//// the rule that stays silent inside the function its hint recommends.
+//// The preview pack's rules read a call only where gleam_stdlib supplies
+//// its module, with `read_stdlib`.
 
 import girard
 import glance
@@ -36,6 +38,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import grice/facts.{type ModuleFacts, type Typed}
+import grice/internal/rules/operands
 import grice/rule.{type Report, type Rule}
 
 /// A call of a module function, as girard resolved its callee.
@@ -87,6 +90,20 @@ pub fn read(
     glance.BinaryOperator(name: glance.Pipe, left:, right:, ..) ->
       piped(left, right, module_facts)
     _ -> Error(Nil)
+  }
+}
+
+/// `expression` as a call, as `read` reads it, of a function of a module
+/// that gleam_stdlib supplies to the project: for a rule that claims what a
+/// stdlib function returns, which another module of the same name may not.
+pub fn read_stdlib(
+  expression: glance.Expression,
+  module_facts: ModuleFacts(Typed),
+) -> Result(Call, Nil) {
+  use found <- result.try(read(expression, module_facts))
+  case facts.is_stdlib_module(module_facts, found.module) {
+    True -> Ok(found)
+    False -> Error(Nil)
   }
 }
 
@@ -292,22 +309,13 @@ pub fn build(
   silent_inside recommended: List(#(String, String)),
   on_expression check: fn(glance.Expression, ModuleFacts(Typed)) -> List(Report),
 ) -> Rule {
-  schema
-  // Whether the walk is inside one of `recommended`.
-  |> rule.with_context(initial: False)
-  |> rule.on_function(fn(_exempt, function, module_facts) {
-    #(defines(module_facts, function, recommended), [])
-  })
-  |> rule.on_function_exit(fn(_exempt, _function, _module_facts) {
-    #(False, [])
-  })
-  |> rule.on_expression(fn(exempt, expression, module_facts) {
-    case exempt {
-      True -> #(exempt, [])
-      False -> #(exempt, check(expression, module_facts))
-    }
-  })
-  |> rule.build
+  operands.build_skipping(
+    schema,
+    skip: fn(function, module_facts) {
+      defines(module_facts, function, recommended)
+    },
+    on_expression: check,
+  )
 }
 
 /// Whether `function`, a top-level function of the module of

@@ -1,0 +1,130 @@
+---
+version: 2.0.2
+title: built-in random-always-zero: flagged samples
+file: ./test/grice/rules/random_always_zero_test.gleam
+test_name: random_always_zero_flagged_samples_test
+---
+-- gleam.toml
+target = "erlang"
+-- src/app.gleam
+//// Every form random-always-zero reports, one per function. These
+//// functions never run: the module is here to be linted, and compiled by
+//// every build with `--warnings-as-errors`, which shows the compiler is
+//// silent on it.
+
+import gleam/float
+import gleam/int.{random}
+
+/// An Int below 1.
+pub fn below_one() -> Int {
+  int.random(1)
+}
+
+/// An Int scaled by 0.
+pub fn scaled_by_zero() -> Int {
+  int.random(0)
+}
+
+/// 1 in another spelling, unqualified.
+pub fn unqualified() -> Int {
+  random(0x1)
+}
+
+/// A piped bound.
+pub fn piped_bound() -> Int {
+  1 |> int.random
+}
+
+/// A random Float truncated.
+pub fn truncated() -> Int {
+  float.truncate(float.random())
+}
+
+/// A random Float piped into the truncation.
+pub fn piped_truncation() -> Int {
+  float.random() |> float.truncate
+}
+
+/// A random Float piped into the truncation, with parentheses.
+pub fn piped_truncation_call() -> Int {
+  float.random() |> float.truncate()
+}
+-- output
+warning[grice_rules/random-always-zero]: A random number that is always 0
+   ┌─ src/app.gleam:11:3
+   │
+11 │   int.random(1)
+   │   ^^^^^^^^^^^^^ always 0
+
+`int.random(1)` returns an Int from 0 up to, but not including, 1, so it's
+always 0.
+
+Hint: For 0 or 1, call `int.random(2)`.
+
+warning[grice_rules/random-always-zero]: A random number that is always 0
+   ┌─ src/app.gleam:16:3
+   │
+16 │   int.random(0)
+   │   ^^^^^^^^^^^^^ always 0
+
+`int.random(0)` scales a random Float by 0, so it's always 0.
+
+Hint: For a random Int below n, call `int.random(n)` with n above 0.
+
+warning[grice_rules/random-always-zero]: A random number that is always 0
+   ┌─ src/app.gleam:21:3
+   │
+21 │   random(0x1)
+   │   ^^^^^^^^^^^ always 0
+
+`int.random(1)` returns an Int from 0 up to, but not including, 1, so it's
+always 0.
+
+Hint: For 0 or 1, call `int.random(2)`.
+
+warning[grice_rules/random-always-zero]: A random number that is always 0
+   ┌─ src/app.gleam:26:3
+   │
+26 │   1 |> int.random
+   │   ^^^^^^^^^^^^^^^ always 0
+
+`int.random(1)` returns an Int from 0 up to, but not including, 1, so it's
+always 0.
+
+Hint: For 0 or 1, call `int.random(2)`.
+
+warning[grice_rules/random-always-zero]: A random number that is always 0
+   ┌─ src/app.gleam:31:3
+   │
+31 │   float.truncate(float.random())
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ always 0
+
+`float.random()` returns a Float from 0.0 up to, but not including, 1.0, so
+truncating it always gives 0.
+
+Hint: For a random Int below n, call `int.random(n)` with n above 0.
+
+warning[grice_rules/random-always-zero]: A random number that is always 0
+   ┌─ src/app.gleam:36:3
+   │
+36 │   float.random() |> float.truncate
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ always 0
+
+`float.random()` returns a Float from 0.0 up to, but not including, 1.0, so
+truncating it always gives 0.
+
+Hint: For a random Int below n, call `int.random(n)` with n above 0.
+
+warning[grice_rules/random-always-zero]: A random number that is always 0
+   ┌─ src/app.gleam:41:3
+   │
+41 │   float.random() |> float.truncate()
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ always 0
+
+`float.random()` returns a Float from 0.0 up to, but not including, 1.0, so
+truncating it always gives 0.
+
+Hint: For a random Int below n, call `int.random(n)` with n above 0.
+
+7 warnings in 1 module.
+

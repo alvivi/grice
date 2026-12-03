@@ -49,11 +49,12 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/result
+import gleam/set
 import gleam/string
 import grice/diagnostic.{type Diagnostic}
 import grice/internal/cli
 import grice/internal/config
-import grice/internal/loader.{type LoadError, type Package}
+import grice/internal/loader.{type Installed, type LoadError}
 import grice/internal/render/human
 import grice/internal/runner
 import grice/rule.{type Rule}
@@ -125,8 +126,10 @@ pub fn project(files: List(#(String, String))) -> Fixture {
 /// source `source`, for typed rules: girard resolves the fixture's imports
 /// against it. It takes the place of an installed module of the same name,
 /// so a test can stand in for a dependency the project doesn't have, or
-/// give one a source of its own. No rule runs on a dependency module. This
-/// panics when `module` was already added.
+/// give one a source of its own, and a module in place of one of
+/// gleam_stdlib's is no longer the stdlib's to the built-in rules that
+/// read its functions. No rule runs on a dependency module. This panics
+/// when `module` was already added.
 ///
 /// ```gleam
 /// testing.module("import shapes/square\n\npub fn main() {\n  square.new(2)\n}\n")
@@ -234,8 +237,7 @@ pub fn run(fixture: Fixture, rules: List(Rule)) -> Run {
 pub fn run_with(
   fixture: Fixture,
   rules: List(Rule),
-  installed installed: fn() ->
-    Result(#(Dict(String, String), List(Package)), LoadError),
+  installed installed: fn() -> Result(Installed, LoadError),
 ) -> Run {
   let toml = list.key_find(fixture.files, "gleam.toml") |> result.unwrap("")
   let sources = dict.from_list(fixture.files)
@@ -243,8 +245,6 @@ pub fn run_with(
     use config <- result.try(
       config.parse(toml) |> result.map_error(loader.InvalidConfig),
     )
-    let #(dependencies, missing_dependencies) =
-      dependencies(fixture, rules, installed)
     loader.load(
       root: ".",
       config:,
@@ -255,8 +255,7 @@ pub fn run_with(
         |> result.map(bit_array.from_string)
         |> result.replace_error("The fixture has no file at this path")
       },
-      dependencies:,
-      missing_dependencies:,
+      installed: dependencies(fixture, rules, installed),
       scope: runner.scope(rules),
     )
   }
@@ -275,18 +274,30 @@ pub fn run_with(
 
 const options = human.Options(colour: False, directory: "")
 
-// The dependency modules of a run, with the packages whose sources are
-// missing. A typed run gets the installed modules, the fixture's own taking
-// the place of any with the same name; any other run only the fixture's.
+// The dependencies of a run. A typed run gets the installed ones, the
+// fixture's own modules taking the place of any with the same name, which
+// gleam_stdlib then no longer supplies; any other run only the fixture's.
 fn dependencies(
   fixture: Fixture,
   rules: List(Rule),
-  installed: fn() -> Result(#(Dict(String, String), List(Package)), LoadError),
-) -> #(Dict(String, String), List(Package)) {
+  installed: fn() -> Result(Installed, LoadError),
+) -> Installed {
   let own = dict.from_list(fixture.dependencies)
-  use <- bool.guard(when: !list.any(rules, rule.is_typed), return: #(own, []))
+  use <- bool.guard(
+    when: !list.any(rules, rule.is_typed),
+    return: loader.Installed(
+      sources: own,
+      missing: [],
+      stdlib_modules: set.new(),
+    ),
+  )
   case installed() {
-    Ok(#(modules, missing)) -> #(dict.merge(modules, own), missing)
+    Ok(loader.Installed(sources:, missing:, stdlib_modules:)) ->
+      loader.Installed(
+        sources: dict.merge(sources, own),
+        missing:,
+        stdlib_modules: set.drop(stdlib_modules, dict.keys(own)),
+      )
     Error(error) -> not_installed(error)
   }
 }

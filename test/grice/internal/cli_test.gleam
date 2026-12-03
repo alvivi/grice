@@ -306,9 +306,9 @@ pub fn explain_an_unknown_code_test() {
     == unknown("no rule has the code \"--help\".")
 }
 
-// The catalogue has no unreleased built-in, so this one is made here,
-// marked as the built-ins are. Its summary is wrapped as a message
-// paragraph is.
+// A built-in made here, marked as the built-ins are, stays unreleased
+// whatever releases the catalogue's built-ins name. Its summary is wrapped
+// as a message paragraph is.
 pub fn explain_an_unreleased_built_in_test() {
   let entry =
     rules.Builtin(
@@ -331,6 +331,19 @@ pub fn explain_an_unreleased_built_in_test() {
       "Sees:        the lint set",
       "In this run: no",
     ])
+}
+
+// A rule of the preview pack names its pack.
+pub fn explain_a_preview_rule_names_its_pack_test() {
+  let assert Ok(entry) =
+    list.find(rules.builtins(), fn(entry) {
+      rule.code(entry.rule) == "grice_rules/random-always-zero"
+    })
+  assert entry.set == rules.PreviewPack
+  assert string.contains(
+    cli.explain_built_in(entry),
+    "\nSet:         the preview pack, rules.preview()\n",
+  )
 }
 
 // Their arguments

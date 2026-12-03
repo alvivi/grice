@@ -15,6 +15,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import gleam/string
 import grice/diagnostic.{type Diagnostic, Diagnostic, Span}
 import grice/facts.{type ModuleFacts, type Syntax, type Typed}
@@ -92,9 +93,19 @@ pub fn load_with(
       |> result.map(bit_array.from_string)
       |> result.replace_error("No such file")
     },
-    dependencies: dict.from_list(dependencies),
-    missing_dependencies: [],
+    installed: installed(dependencies),
     scope:,
+  )
+}
+
+/// Installed dependencies of the modules of `sources`, each
+/// `#(module name, source)`, with no package missing and no module that
+/// gleam_stdlib supplies.
+pub fn installed(sources: List(#(String, String))) -> loader.Installed {
+  loader.Installed(
+    sources: dict.from_list(sources),
+    missing: [],
+    stdlib_modules: set.new(),
   )
 }
 

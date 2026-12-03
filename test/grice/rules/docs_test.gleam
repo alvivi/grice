@@ -63,6 +63,7 @@ pub fn each_set_has_its_table_rows_in_order_test() {
     #("### The default set", rules.DefaultSet),
     #("### The simplify pack", rules.SimplifyPack),
     #("### The library pack", rules.LibraryPack),
+    #("### The preview pack", rules.PreviewPack),
   ]
   assert list.map(tables, fn(table) { table_rows(lines, under: table.0) })
     == list.map(tables, fn(table) { expected_rows(table.1) })

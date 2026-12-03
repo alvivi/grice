@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **The preview pack.** `rules.preview()` is an opt-in set of rules that
+  find bugs and wait for more evidence before the default set:
+  `grice_rules/constant-length-comparison` (`list.length(xs) >= 0` and its
+  kin) and `grice_rules/random-always-zero` (`int.random(1)` and its kin).
+  [How the sets change](https://github.com/alvivi/grice/blob/main/docs/RULES.md#how-the-sets-change)
+  says how rules move between sets.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

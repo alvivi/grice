@@ -73,6 +73,10 @@ pub type Project {
     /// `type_names.internal_types` finds. Only the load set's, with either
     /// scope.
     internal_types: Set(#(String, String)),
+    /// The names of the modules gleam_stdlib supplies: the installed
+    /// `stdlib_modules`, less those of the project's own modules, and none
+    /// when the project itself is named gleam_stdlib.
+    stdlib_modules: Set(String),
   )
 }
 
@@ -159,14 +163,14 @@ pub type LoadError {
 /// it can't. With `LoadLintSet` it's called for load-set modules only; with
 /// `LoadWholeProject`, also for every other module and for each foreign source
 /// among `paths`. A module must be UTF-8, while a foreign source is read
-/// only for its ASCII words, in whatever encoding it's in.
+/// only for its ASCII words, in whatever encoding it's in. `installed`
+/// gives the project's dependencies.
 pub fn load(
   root root: String,
   config config: Config,
   paths paths: List(String),
   read read: fn(String) -> Result(BitArray, String),
-  dependencies dependencies: Dict(String, String),
-  missing_dependencies missing_dependencies: List(Package),
+  installed installed: Installed,
   scope requested: Load,
 ) -> Result(Project, LoadError) {
   let table = module_table(paths)
@@ -205,17 +209,23 @@ pub fn load(
       use module <- result.try(dict.get(modules, name))
       parse_error(module)
     })
+  // Linting gleam_stdlib itself, its modules are the project's.
+  let stdlib_modules = case config.name {
+    Some("gleam_stdlib") -> set.new()
+    _ -> set.drop(installed.stdlib_modules, dict.keys(table))
+  }
   Ok(Project(
     root:,
     config:,
     scope:,
     modules:,
     lint_set:,
-    dependencies:,
-    missing_dependencies:,
+    dependencies: installed.sources,
+    missing_dependencies: installed.missing,
     diagnostics:,
     internal_modules:,
     internal_types:,
+    stdlib_modules:,
   ))
 }
 
@@ -234,6 +244,21 @@ pub fn sources(project: Project) -> Dict(String, LineIndex) {
 // manifest is the compiler's file, so only the fields grice uses are
 // checked, and a malformed one fails loudly instead of silently dropping a
 // dependency.
+
+/// The dependencies installed for a project.
+pub type Installed {
+  Installed(
+    /// The source of every dependency module, by module name.
+    sources: Dict(String, String),
+    /// The packages whose `src/` isn't a directory, in manifest order.
+    missing: List(Package),
+    /// The names of the modules of the manifest's gleam_stdlib package
+    /// when it comes from Hex, whose releases can't change once published,
+    /// less any module another package supplies too. A git or local package
+    /// named gleam_stdlib supplies none.
+    stdlib_modules: Set(String),
+  )
+}
 
 /// A manifest package with Gleam sources.
 pub type Package {
@@ -870,14 +895,13 @@ pub fn load_project(root: String, scope: Load) -> Result(Project, LoadError) {
 pub fn load_project_with(
   root: String,
   scope: Load,
-  installed installed: fn() ->
-    Result(#(Dict(String, String), List(Package)), LoadError),
+  installed installed: fn() -> Result(Installed, LoadError),
 ) -> Result(Project, LoadError) {
   use gleam_toml <- result.try(read_file(root, "gleam.toml"))
   use config <- result.try(
     config.parse(gleam_toml) |> result.map_error(InvalidConfig),
   )
-  use #(dependencies, missing_dependencies) <- result.try(installed())
+  use installed <- result.try(installed())
   use paths <- result.try(
     ["src", "test", "dev"]
     |> list.try_map(walk(root, "", _))
@@ -891,22 +915,38 @@ pub fn load_project_with(
       simplifile.read_bits(join(root, path))
       |> result.map_error(simplifile.describe_error)
     },
-    dependencies:,
-    missing_dependencies:,
+    installed:,
     scope:,
   )
 }
 
 /// The dependencies installed for the project in the directory `root`, as
 /// `load_project` reads them: the source of every module in each
-/// `manifest.toml` package's `src/`, by module name, and the packages whose
-/// `src/` isn't a directory, in manifest order.
-pub fn installed(
-  root: String,
-) -> Result(#(Dict(String, String), List(Package)), LoadError) {
+/// `manifest.toml` package's `src/`, by module name, the packages whose
+/// `src/` isn't a directory, and the modules gleam_stdlib supplies.
+pub fn installed(root: String) -> Result(Installed, LoadError) {
   use manifest <- result.try(read_file(root, "manifest.toml"))
   use packages <- result.try(packages(manifest))
-  read_dependencies(root, packages)
+  use #(sources, missing, supplied) <- result.map(read_dependencies(
+    root,
+    packages,
+  ))
+  Installed(sources:, missing:, stdlib_modules: stdlib_modules(supplied))
+}
+
+// The modules of the Hex package gleam_stdlib, given the module names
+// each package with a `src/` supplies, less those any other package
+// supplies too.
+fn stdlib_modules(supplied: List(#(Package, List(String)))) -> Set(String) {
+  let #(stdlib, others) =
+    list.partition(supplied, fn(entry) {
+      let #(package, _modules) = entry
+      package.name == "gleam_stdlib" && package.source == Hex
+    })
+  let modules = fn(entries) {
+    entries |> list.flat_map(pair.second) |> set.from_list
+  }
+  set.difference(modules(stdlib), modules(others))
 }
 
 fn read_file(root: String, path: String) -> Result(String, LoadError) {
@@ -920,14 +960,21 @@ fn read_text(location: String) -> Result(String, simplifile.FileError) {
   line_index.decode(bytes) |> result.replace_error(simplifile.NotUtf8)
 }
 
-// The sources of every package module, by module name, and the packages
-// whose `src/` isn't a directory, in manifest order. A package with an empty
-// `src/` is present, with no modules.
+// The sources of every package module, by module name, the packages whose
+// `src/` isn't a directory, in manifest order, and each package that has a
+// `src/` with the names of its modules. A package with an empty `src/` is
+// present, with no modules.
 fn read_dependencies(
   root: String,
   packages: List(Package),
-) -> Result(#(Dict(String, String), List(Package)), LoadError) {
-  use #(sources, missing), package <- list.try_fold(packages, #(dict.new(), []))
+) -> Result(
+  #(Dict(String, String), List(Package), List(#(Package, List(String)))),
+  LoadError,
+) {
+  use #(sources, missing, supplied), package <- list.try_fold(
+    packages,
+    #(dict.new(), [], []),
+  )
   // Only a leading `/` marks an absolute path. Gleam writes local paths
   // relative to the root, and telling Windows forms apart from relative Unix
   // names such as `C:/dep` needs the host's path rules.
@@ -941,20 +988,22 @@ fn read_dependencies(
   ))
   use <- bool.guard(
     when: !present,
-    return: Ok(#(sources, list.append(missing, [package]))),
+    return: Ok(#(sources, list.append(missing, [package]), supplied)),
   )
   use files <- result.try(walk(location, package.directory, "src"))
-  use sources <- result.map({
-    use sources, file <- list.try_fold(files, sources)
+  use #(sources, names) <- result.map({
+    use #(sources, names), file <- list.try_fold(files, #(sources, []))
     case module_name(file) {
-      Error(Nil) -> Ok(sources)
+      Error(Nil) -> Ok(#(sources, names))
       Ok(name) ->
         read_text(join(location, file))
-        |> result.map(dict.insert(sources, name, _))
+        |> result.map(fn(source) {
+          #(dict.insert(sources, name, source), [name, ..names])
+        })
         |> result.map_error(cannot_read(join(package.directory, file)))
     }
   })
-  #(sources, missing)
+  #(sources, missing, [#(package, names), ..supplied])
 }
 
 // Whether there's a directory at `location`. Only a path that doesn't exist

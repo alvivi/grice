@@ -7,7 +7,6 @@
 import birdie
 import girard
 import gleam/bool
-import gleam/dict
 import gleam/list
 import gleam/option.{Some}
 import gleam/set
@@ -266,7 +265,7 @@ pub fn a_typed_run_reads_the_installed_dependencies_once_test() {
     ],
     installed: fn() {
       support.increment(reads)
-      Ok(#(dict.new(), []))
+      Ok(support.installed([]))
     },
   )
   |> testing.expect_codes(["fixture/main-signature"])
@@ -301,7 +300,9 @@ pub fn a_package_the_reader_finds_missing_is_noted_test() {
   testing.module(quiet_main)
   |> testing.run_with([fixture_rules.discarded_result()], installed: fn() {
     Ok(
-      #(dict.new(), [loader.Package("lost", loader.Hex, "build/packages/lost")]),
+      loader.Installed(..support.installed([]), missing: [
+        loader.Package("lost", loader.Hex, "build/packages/lost"),
+      ]),
     )
   })
   |> testing.expect_codes(["grice/missing-package"])

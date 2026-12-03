@@ -1,8 +1,8 @@
 # Built-in rules
 
-grice ships a default rule set, which `gleam run -m grice` runs, and two
-opt-in packs, simplify and library, which a project adds itself. Every
-built-in rule reports a warning, has a code that starts with
+grice ships a default rule set, which `gleam run -m grice` runs, and three
+opt-in packs, simplify, library and preview, which a project adds itself.
+Every built-in rule reports a warning, has a code that starts with
 `grice_rules/`, and is offered by the `grice/rules` module, so a project
 can run it beside rules of its own.
 
@@ -31,10 +31,49 @@ result, and calls any function passed to it the same way, fold-plus's on
 the target grice lints for (see [fold-plus](#fold-plus)). The library
 pack's rules are about what a package published to Hex offers its users,
 so they matter to a library and not to every project, and they report only
-on the modules under `src/`, which is what a package publishes.
+on the modules under `src/`, which is what a package publishes. The
+preview pack's rules find bugs: each passes tests 1 to 4 and has found a
+bug in real Gleam code, and waits there for the evidence the default set
+asks for (see [How the sets change](#how-the-sets-change)).
 
 A rule that is cited but sometimes wrong to apply doesn't belong in any
 built-in set: write it as a rule of your own.
+
+## How the sets change
+
+Before 1.0, a release may add a rule to a set, move one to another set or
+remove one, and the changelog says so.
+
+From 1.0, adding a rule to `rules.default()` or removing one is a breaking
+change, made only in a major release. The simplify and library packs may
+gain a rule in a minor release, since a project that runs a pack has opted
+in to it; removing one waits for a major release. The preview pack is
+outside these promises: its rules may change what they flag, move or go in
+any release.
+
+A rule is eligible for the default set when:
+
+- it passes the five tests above, on both targets;
+- real Gleam code from two independent projects outside the core packages
+  has the bug it flags, each confirmed by reading it, with the compiler
+  silent on it. Independent projects share no author, owner, fork or
+  template, and no copied code;
+- counted in distinct sites outside the core packages, its findings that
+  are intentional or unclear are no more than its confirmed bugs and
+  meaningful simplifications together.
+
+Every rule that joins the default set must be eligible. An eligible rule
+may join it in a release that can take it: any release before 1.0, a major
+one after. The preview pack is where a rule that finds bugs waits while it
+isn't eligible, or until such a release; a rule needn't pass through it.
+
+A move follows the rules of both sets it touches. A rule keeps its code
+when it moves, so ignores and suppression comments that name it keep
+working in every run that still has the rule. A project that ran it only
+from the set it left adds the set it joined, or the rule's own function,
+`rules.<name>()` (see [Running the rules](#running-the-rules)), or drops
+those entries: an ignore that names a rule the run doesn't have is an
+error, `Unknown rule in gleam.toml`.
 
 ## Running the rules
 
@@ -56,9 +95,9 @@ pub fn main() -> Nil {
 }
 ```
 
-`rules.simplify()` is the simplify pack, and `rules.library()` the library
-pack. No rule is in two sets, so add a pack to the default set in the same
-entry module:
+`rules.simplify()` is the simplify pack, `rules.library()` the library
+pack, and `rules.preview()` the preview pack. No rule is in two sets, so
+add a pack to the default set in the same entry module:
 
 ```gleam
 import gleam/list
@@ -211,6 +250,36 @@ it.
 [Configuration](https://github.com/alvivi/grice/blob/main/docs/CONFIGURATION.md#name-and-internal_modules)
 says which patterns grice reads, and where its TOML reader differs from
 the compiler's.
+
+### The preview pack
+
+| Code | What it flags |
+|---|---|
+| [`grice_rules/constant-length-comparison`](#constant-length-comparison) | A length compared with a negative number, or with 0 by `>=` or `<`, whose result is always the same. |
+| [`grice_rules/random-always-zero`](#random-always-zero) | `int.random(1)`, `int.random(0)` or `float.truncate(float.random())`, a random number that is always 0. |
+
+Each rule finds a bug that real Gleam code has, and waits here for the
+evidence the default set asks for, as
+[How the sets change](#how-the-sets-change) says. Its rules may change what
+they flag, move to another set or go in any release, so a project that runs
+the pack may see new findings in an upgrade. Add it the same way:
+
+```gleam
+import gleam/list
+import grice
+import grice/rules
+
+pub fn main() -> Nil {
+  grice.run(list.append(rules.default(), rules.preview()))
+}
+```
+
+Both rules claim what a gleam_stdlib function returns, so they read a call
+only where gleam_stdlib supplies its module: the project's `manifest.toml`
+has a gleam_stdlib package from Hex, whose releases can't change once
+published, and neither another package nor the project has a module of that
+name. A gleam_stdlib from git or a local path, or the stdlib linted as a
+project of its own, gets no finding from them.
 
 ## no-echo
 
@@ -945,3 +1014,117 @@ function only its tests use reads as unused.
 **Suppressing it.** To keep a function public, put
 `// grice-ignore grice_rules/needlessly-public-function: <reason>` on the
 line above it, or ignore the code in `gleam.toml` for the paths it covers.
+
+## constant-length-comparison
+
+`grice_rules/constant-length-comparison` reports a length compared with an
+Int literal so that the comparison gives the same result whatever the
+length. With the length on the left, these are always True: `>= 0`, and
+`>`, `>=` or `!=` a negative number; and these always False: `< 0`, and
+`<`, `<=` or `==` a negative number. The literal may be on either side, in
+any spelling, so `0 <= list.length(xs)` and `list.length(xs) >= 0x0` are
+read too.
+
+A length is a call of `list.length`, `list.count`, `string.length`,
+`string.byte_size`, `bit_array.byte_size`, `dict.size` or `set.size`, with
+as many arguments as the stdlib's function takes. It finds them by what
+[girard](https://hexdocs.pm/girard) resolved the call to, under any alias,
+imported unqualified, or piped, as in `xs |> list.length >= 0`. Where
+girard has no answer, it stays silent.
+
+**Why.** None of these functions returns a negative number, so the
+comparison is decided before it runs. Asserting it checks nothing, though
+the test reads as if it did, and a condition on it always takes the same
+branch. Real tests have asserted `list.length(seeds) >= 0` to check that a
+list isn't empty, which it never checks. An always False comparison
+asserted fails every time it runs.
+
+Flagged:
+
+```gleam
+pub fn split_test() {
+  let parts = string.split("a,b,c", ",")
+  assert list.length(parts) >= 0
+}
+```
+
+Fixed:
+
+```gleam
+pub fn split_test() {
+  let parts = string.split("a,b,c", ",")
+  assert list.length(parts) == 3
+}
+```
+
+**What it leaves alone.**
+
+- A comparison whose result depends on the length, such as `> 0`, `>= 1`
+  or `== 3`. Of those, the compiler and
+  [no-length-for-emptiness](#no-length-for-emptiness) report the emptiness
+  checks of `list.length` and `string.length`.
+- A comparison with a named constant or another length.
+- A function of the project named like one of these, and a call where
+  gleam_stdlib doesn't supply the module (see
+  [The preview pack](#the-preview-pack)).
+- The body of a function that an `@external` for the project's target
+  replaces, which never runs there.
+
+**Suppressing it.** To keep a comparison, put
+`// grice-ignore grice_rules/constant-length-comparison: <reason>` on the
+line above it.
+
+## random-always-zero
+
+`grice_rules/random-always-zero` reports a random number that is always 0:
+
+- `int.random(1)`, which returns an Int from 0 up to, but not including, 1;
+- `int.random(0)`, which scales a random Float by 0;
+- `float.truncate(float.random())`, which truncates a Float from 0.0 up
+  to, but not including, 1.0.
+
+`int.random`'s argument is an Int literal of value 1 or 0 in any spelling,
+given as its only argument. The truncation is read nested or piped, as in
+`float.random() |> float.truncate`. It finds the three functions by what
+[girard](https://hexdocs.pm/girard) resolved the calls to, under any alias
+or imported unqualified. Where girard has no answer, it stays silent.
+
+**Why.** [`int.random`](https://hexdocs.pm/gleam_stdlib/gleam/int.html#random)'s
+docs say "The lower number is inclusive, the upper number is exclusive",
+with the example `int.random(1) // -> 0`, and it multiplies a random Float
+by its argument. Code that asks for a random number and always gets 0
+takes one branch only: a real test picked a sign with
+`case int.random(1) { 0 -> -1  _ -> 1 }`, so it only ever built data with
+the sign -1.
+
+Flagged:
+
+```gleam
+pub fn coin() -> Bool {
+  int.random(1) == 0
+}
+```
+
+Fixed:
+
+```gleam
+pub fn coin() -> Bool {
+  int.random(2) == 0
+}
+```
+
+**What it leaves alone.**
+
+- Any other bound, such as `int.random(2)` or a variable, and a random
+  Float scaled before it's truncated.
+- The two-argument `int.random(min, max)` of older stdlib releases, which
+  had other bounds.
+- A function of the project named like one of these, and a call where
+  gleam_stdlib doesn't supply the module (see
+  [The preview pack](#the-preview-pack)).
+- The body of a function that an `@external` for the project's target
+  replaces, which never runs there.
+
+**Suppressing it.** To keep the call, put
+`// grice-ignore grice_rules/random-always-zero: <reason>` on the line
+above it.

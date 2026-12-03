@@ -1,0 +1,249 @@
+---
+version: 2.0.2
+title: built-in constant-length-comparison: flagged samples
+file: ./test/grice/rules/constant_length_comparison_test.gleam
+test_name: constant_length_comparison_flagged_samples_test
+---
+-- gleam.toml
+target = "erlang"
+-- src/app.gleam
+//// Every form constant-length-comparison reports, one per function.
+//// These functions never run: the module is here to be linted, and
+//// compiled by every build with `--warnings-as-errors`, which shows the
+//// compiler is silent on it. `gleam/string` is imported under an alias
+//// and `list.length` also unqualified, and the rule finds them by what
+//// they resolve to.
+
+import gleam/bit_array
+import gleam/dict.{type Dict}
+import gleam/list.{length}
+import gleam/set.{type Set}
+import gleam/string as text
+
+/// At least 0, always True.
+pub fn at_least_zero(items: List(Int)) -> Bool {
+  list.length(items) >= 0
+}
+
+/// Below 0, always False.
+pub fn below_zero(items: List(Int)) -> Bool {
+  list.length(items) < 0
+}
+
+/// Above a negative number, always True.
+pub fn above_negative(items: List(Int)) -> Bool {
+  list.count(items, fn(item) { item > 1 }) > -1
+}
+
+/// At least a negative number, always True.
+pub fn at_least_negative(name: String) -> Bool {
+  text.length(name) >= -2
+}
+
+/// Not a negative number, always True.
+pub fn not_negative(name: String) -> Bool {
+  text.byte_size(name) != -1
+}
+
+/// At most a negative number, always False.
+pub fn at_most_negative(bits: BitArray) -> Bool {
+  bit_array.byte_size(bits) <= -1
+}
+
+/// Equal to a negative number, always False.
+pub fn equal_to_negative(entries: Dict(String, Int)) -> Bool {
+  dict.size(entries) == -1
+}
+
+/// The literal first, as `set.size(members) >= 0`: always True.
+pub fn literal_first(members: Set(Int)) -> Bool {
+  0 <= set.size(members)
+}
+
+/// The literal first, as `list.length(items) < -1`: always False.
+pub fn literal_first_false(items: List(Int)) -> Bool {
+  -1 > list.length(items)
+}
+
+/// A piped length.
+pub fn piped(items: List(Int)) -> Bool {
+  items |> list.length >= 0
+}
+
+/// A piped count, with a labelled predicate.
+pub fn piped_count(items: List(Int)) -> Bool {
+  items |> list.count(where: fn(item) { item > 1 }) >= 0x0
+}
+
+/// An unqualified length.
+pub fn unqualified(items: List(Int)) -> Bool {
+  length(items) >= 0
+}
+
+/// An assertion that checks nothing.
+pub fn asserted(items: List(Int)) -> Nil {
+  assert list.length(items) >= 0
+}
+-- output
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:16:3
+   │
+16 │   list.length(items) >= 0
+   │   ^^^^^^^^^^^^^^^^^^^^^^^ always True
+
+`list.length` never returns a negative number, so once it returns, this
+comparison is always True whatever the list holds: asserting it checks
+nothing, and a condition on it always takes the same branch.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:21:3
+   │
+21 │   list.length(items) < 0
+   │   ^^^^^^^^^^^^^^^^^^^^^^ always False
+
+`list.length` never returns a negative number, so once it returns, this
+comparison is always False whatever the list holds: a condition on it
+always takes the same branch, and asserting it either always fails or
+checks nothing.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:26:3
+   │
+26 │   list.count(items, fn(item) { item > 1 }) > -1
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ always True
+
+`list.count` never returns a negative number, so once it returns, this
+comparison is always True whatever the list holds: asserting it checks
+nothing, and a condition on it always takes the same branch.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:31:3
+   │
+31 │   text.length(name) >= -2
+   │   ^^^^^^^^^^^^^^^^^^^^^^^ always True
+
+`string.length` never returns a negative number, so once it returns, this
+comparison is always True whatever the string holds: asserting it checks
+nothing, and a condition on it always takes the same branch.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:36:3
+   │
+36 │   text.byte_size(name) != -1
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^ always True
+
+`string.byte_size` never returns a negative number, so once it returns,
+this comparison is always True whatever the string holds: asserting it
+checks nothing, and a condition on it always takes the same branch.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:41:3
+   │
+41 │   bit_array.byte_size(bits) <= -1
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ always False
+
+`bit_array.byte_size` never returns a negative number, so once it returns,
+this comparison is always False whatever the bit array holds: a condition
+on it always takes the same branch, and asserting it either always fails or
+checks nothing.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:46:3
+   │
+46 │   dict.size(entries) == -1
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^ always False
+
+`dict.size` never returns a negative number, so once it returns, this
+comparison is always False whatever the dict holds: a condition on it
+always takes the same branch, and asserting it either always fails or
+checks nothing.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:51:3
+   │
+51 │   0 <= set.size(members)
+   │   ^^^^^^^^^^^^^^^^^^^^^^ always True
+
+`set.size` never returns a negative number, so once it returns, this
+comparison is always True whatever the set holds: asserting it checks
+nothing, and a condition on it always takes the same branch.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:56:3
+   │
+56 │   -1 > list.length(items)
+   │   ^^^^^^^^^^^^^^^^^^^^^^^ always False
+
+`list.length` never returns a negative number, so once it returns, this
+comparison is always False whatever the list holds: a condition on it
+always takes the same branch, and asserting it either always fails or
+checks nothing.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:61:3
+   │
+61 │   items |> list.length >= 0
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^ always True
+
+`list.length` never returns a negative number, so once it returns, this
+comparison is always True whatever the list holds: asserting it checks
+nothing, and a condition on it always takes the same branch.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:66:3
+   │
+66 │   items |> list.count(where: fn(item) { item > 1 }) >= 0x0
+   │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ always True
+
+`list.count` never returns a negative number, so once it returns, this
+comparison is always True whatever the list holds: asserting it checks
+nothing, and a condition on it always takes the same branch.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:71:3
+   │
+71 │   length(items) >= 0
+   │   ^^^^^^^^^^^^^^^^^^ always True
+
+`list.length` never returns a negative number, so once it returns, this
+comparison is always True whatever the list holds: asserting it checks
+nothing, and a condition on it always takes the same branch.
+
+Hint: Compare with the length you mean to check.
+
+warning[grice_rules/constant-length-comparison]: A length comparison with a constant result
+   ┌─ src/app.gleam:76:10
+   │
+76 │   assert list.length(items) >= 0
+   │          ^^^^^^^^^^^^^^^^^^^^^^^ always True
+
+`list.length` never returns a negative number, so once it returns, this
+comparison is always True whatever the list holds: asserting it checks
+nothing, and a condition on it always takes the same branch.
+
+Hint: Compare with the length you mean to check.
+
+13 warnings in 1 module.
+

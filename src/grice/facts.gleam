@@ -65,6 +65,8 @@ pub opaque type ModuleFacts(kind) {
     foreign_mentions: Set(String),
     // Whether `[erlang]`'s `application_start_module` names the module.
     application_start: Bool,
+    // The modules gleam_stdlib supplies to the project.
+    stdlib_modules: Set(String),
     // What girard found for the module: `None` when no rule asked for
     // types, or girard returned nothing for the module.
     types: Option(ModuleTypes),
@@ -215,6 +217,7 @@ pub fn new(
         || loader.erlang_name(start) == loader.erlang_name(module.name)
       None -> False
     },
+    stdlib_modules: project.stdlib_modules,
     types:,
   )
 }
@@ -247,6 +250,19 @@ pub fn is_application_start_module(facts: ModuleFacts(kind)) -> Bool {
 @internal
 pub fn foreign_mentions(facts: ModuleFacts(kind)) -> Set(String) {
   facts.foreign_mentions
+}
+
+/// Whether gleam_stdlib supplies the module `module`, such as `gleam/int`,
+/// to the project: the manifest's gleam_stdlib package comes from Hex,
+/// whose releases can't change once published, and has the module, and no
+/// other package and no module of the project has one of that name. A
+/// rule that claims what a stdlib function returns asks it, beside what
+/// girard resolved the call to. It's false for every module when the
+/// project is gleam_stdlib itself, or its gleam_stdlib is a git or local
+/// package.
+@internal
+pub fn is_stdlib_module(facts: ModuleFacts(Typed), module: String) -> Bool {
+  set.contains(facts.stdlib_modules, module)
 }
 
 /// The index of the module's source, which report spans are checked
