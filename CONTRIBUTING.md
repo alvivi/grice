@@ -91,8 +91,18 @@ it's exact, it's cited, it's clean on the core packages, and it finds real
 problems. A rule that passes all but the citation, since no Gleam source
 calls the code it flags wrong, goes in an opt-in pack such as `simplify()`,
 and a rule about what a package published to Hex offers its users goes in
-`library()`, whose rules report only on `src/`. A rule `<name>`, with the code
-`grice_rules/<name>`, comes with:
+`library()`, whose rules report only on `src/`. A rule that finds bugs may
+wait in `preview()` while it isn't eligible for the default set, as
+[How the sets change](docs/RULES.md#how-the-sets-change) says: it's
+eligible when it passes the five tests on both targets; real Gleam code
+from two independent projects outside the core packages has the bug it
+flags, each confirmed by reading it and with the compiler silent on it;
+and, counted in distinct sites outside the core packages, its findings that
+are intentional or unclear are no more than its confirmed bugs and
+meaningful simplifications together. Every rule that joins the default set
+must be eligible, and an eligible rule may join it in any release before
+1.0, a major one after; a rule needn't pass through `preview()`. A rule
+`<name>`, with the code `grice_rules/<name>`, comes with:
 
 - **Its module,** `src/grice/internal/rules/<name>.gleam`, with
   `pub fn rule() -> Rule`, its code as a private constant, and its
@@ -106,8 +116,9 @@ and a rule about what a package published to Hex offers its users goes in
   that section as its documentation URL.
 - **Its entry in the catalogue,** `builtins()` in the same module, in the
   order of `docs/RULES.md`: its function, its set (`DefaultSet`, or a
-  pack, `SimplifyPack` or `LibraryPack`), which puts it in `default()`,
-  `simplify()` or `library()`, `Unreleased` as the release that added it,
+  pack, `SimplifyPack`, `LibraryPack` or `PreviewPack`), which puts it in
+  `default()`, `simplify()`, `library()` or `preview()`, `Unreleased` as
+  the release that added it,
   and its row of the table in `docs/RULES.md`, word for word, as its
   summary. `--explain` prints them. The release commit turns each
   `Unreleased` into the version it releases.
@@ -173,8 +184,8 @@ that, gleam's cache serves the packages. Never run `gleam` in
 as grice's tests.
 
 The corpus gate, [`test/grice/corpus_test.gleam`](test/grice/corpus_test.gleam),
-runs every built-in rule, the default set, the simplify pack and the
-library pack, over each of the Gleam core team's packages in the corpus. Their typed rules make girard
+runs every built-in rule, the default set and the simplify, library and
+preview packs, over each of the Gleam core team's packages in the corpus. Their typed rules make girard
 type every package, and the gate fails a package not fully typed, so a rule
 set that lost its typed rules fails it too. It asserts that every package
 is clean: no finding but those it allows, no coverage gap, every module

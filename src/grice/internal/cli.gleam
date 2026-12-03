@@ -608,6 +608,7 @@ fn set_name(set: BuiltinSet) -> String {
     grice_rules.DefaultSet -> "the default set, rules.default()"
     grice_rules.SimplifyPack -> "the simplify pack, rules.simplify()"
     grice_rules.LibraryPack -> "the library pack, rules.library()"
+    grice_rules.PreviewPack -> "the preview pack, rules.preview()"
   }
 }
 

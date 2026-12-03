@@ -228,7 +228,7 @@ fn run_pass(
 // allocator's peak from a different package, and vary with it.
 fn run_package(
   scenario: Scenario,
-  installed: corpus.Installed,
+  installed: loader.Installed,
   pass: Pass,
   package: String,
 ) -> Result(Pass, String) {

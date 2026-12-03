@@ -14,7 +14,7 @@
 //// What can't be loaded or run panics, described as grice describes a
 //// run with no result.
 
-import gleam/dict.{type Dict}
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -32,12 +32,13 @@ import grice/support
 import simplifile
 import tom
 
-/// Every built-in rule, the default set, the simplify pack and the library
-/// pack, which the gate and the benchmark both run.
+/// Every built-in rule, the default set and the simplify, library and
+/// preview packs, which the gate and the benchmark both run.
 pub fn built_in_rules() -> List(Rule) {
   rules.default()
   |> list.append(rules.simplify())
   |> list.append(rules.library())
+  |> list.append(rules.preview())
 }
 
 /// The corpus project's directory, relative to grice's root, where the
@@ -58,11 +59,6 @@ pub const core = [
 /// The community packages in the corpus, by name: only the benchmark runs
 /// over them.
 pub const community = ["girard", "glance", "lustre", "mist", "wisp"]
-
-/// The corpus's installed modules, as `loader.installed` reads them: the
-/// source of every module, by name, and the packages with no `src/`.
-pub type Installed =
-  #(Dict(String, String), List(loader.Package))
 
 /// Copy the pins into the corpus project and download the corpus with
 /// `gleam deps download`, which checks each package against the manifest,
@@ -133,7 +129,7 @@ pub fn version(directory: String) -> String {
 
 /// Read the corpus's installed modules, once for every package loaded
 /// with them.
-pub fn installed() -> Installed {
+pub fn installed() -> loader.Installed {
   case loader.installed(root) {
     Ok(installed) -> installed
     Error(error) ->
@@ -146,7 +142,7 @@ pub fn installed() -> Installed {
 /// as much of it as `rules` need.
 pub fn load(
   package: String,
-  installed: Installed,
+  installed: loader.Installed,
   rules: List(Rule),
 ) -> loader.Project {
   let loaded =

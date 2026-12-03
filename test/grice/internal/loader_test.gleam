@@ -887,6 +887,115 @@ pub fn load_project_needs_a_manifest_test() {
   support.cleanup(directory)
 }
 
+// The standard library
+//
+// The modules gleam_stdlib supplies: those of a gleam_stdlib package from
+// Hex, less any that another package or the project supplies too. A git or
+// local package of that name supplies none, and neither does the project
+// when it is gleam_stdlib.
+
+pub fn load_project_records_the_modules_a_hex_stdlib_supplies_test() {
+  assert stdlib_modules("stdlib_hex", "app", [#("gleam_stdlib", hex)], [
+      #("build/packages/gleam_stdlib/src/gleam/int.gleam", module_source),
+      #("build/packages/gleam_stdlib/src/gleam/list.gleam", module_source),
+    ])
+    == ["gleam/int", "gleam/list"]
+}
+
+pub fn load_project_trusts_no_local_stdlib_test() {
+  assert stdlib_modules(
+      "stdlib_local",
+      "app",
+      [#("gleam_stdlib", "source = \"local\", path = \"../stdlib\"")],
+      [#("../stdlib/src/gleam/int.gleam", module_source)],
+    )
+    == []
+}
+
+pub fn load_project_trusts_no_git_stdlib_test() {
+  assert stdlib_modules(
+      "stdlib_git",
+      "app",
+      [
+        #(
+          "gleam_stdlib",
+          "source = \"git\", repo = \"https://git.example.com/stdlib\", commit = \"54d9f8667c1ea2d2422a0c7252f9c1cbd2a9ffeb\"",
+        ),
+      ],
+      [#("build/packages/gleam_stdlib/src/gleam/int.gleam", module_source)],
+    )
+    == []
+}
+
+pub fn load_project_of_the_stdlib_itself_records_none_test() {
+  assert stdlib_modules(
+      "stdlib_itself",
+      "gleam_stdlib",
+      [#("gleam_stdlib", hex)],
+      [
+        #("build/packages/gleam_stdlib/src/gleam/int.gleam", module_source),
+      ],
+    )
+    == []
+}
+
+// `shadow` supplies `gleam/list` too, and the project `gleam/int`, so
+// neither is the stdlib's.
+pub fn load_project_leaves_out_a_module_another_package_supplies_test() {
+  assert stdlib_modules(
+      "stdlib_shared",
+      "app",
+      [#("gleam_stdlib", hex), #("shadow", hex)],
+      [
+        #("build/packages/gleam_stdlib/src/gleam/int.gleam", module_source),
+        #("build/packages/gleam_stdlib/src/gleam/list.gleam", module_source),
+        #("build/packages/gleam_stdlib/src/gleam/set.gleam", module_source),
+        #("build/packages/shadow/src/gleam/list.gleam", module_source),
+        #("src/gleam/int.gleam", module_source),
+      ],
+    )
+    == ["gleam/set"]
+}
+
+const hex = "source = \"hex\", outer_checksum = \"0\""
+
+// The modules gleam_stdlib supplies, sorted, to the project in the fixture
+// directory `name`, named `package`, with the manifest packages
+// `packages`, each its name and its source fields, and the files of
+// `files`, under the project unless their path starts with `../`.
+fn stdlib_modules(
+  name: String,
+  package: String,
+  packages: List(#(String, String)),
+  files: List(#(String, String)),
+) -> List(String) {
+  let directory = support.fixture_directory(name)
+  let entries =
+    list.map(packages, fn(entry) {
+      let #(dependency, source) = entry
+      "  { name = \""
+      <> dependency
+      <> "\", version = \"1.0.0\", build_tools = [\"gleam\"], requirements = [], "
+      <> source
+      <> " },\n"
+    })
+  support.write_fixture(directory, [
+    #("app/gleam.toml", "name = \"" <> package <> "\"\n"),
+    #("app/manifest.toml", "packages = [\n" <> string.concat(entries) <> "]\n"),
+    #("app/src/app.gleam", module_source),
+    ..list.map(files, fn(file) {
+      case file.0 {
+        "../" <> path -> #(path, file.1)
+        path -> #("app/" <> path, file.1)
+      }
+    })
+  ])
+  let assert Ok(project) =
+    loader.load_project(directory <> "/app", loader.LoadLintSet)
+  support.cleanup(directory)
+  sorted(project.stdlib_modules)
+}
+
 const app_manifest =
   "packages = [
   { name = \"gleam_stdlib\", version = \"1.0.5\", build_tools = [\"gleam\"], requirements = [], otp_app = \"gleam_stdlib\", source = \"hex\", outer_checksum = \"CEE5B6C076A85B45F60C585F4316C63EC8B7127C119D5738C3958A9C4D50404E\" },
@@ -1071,8 +1180,7 @@ fn load_reading(
         |> result.map(bit_array.from_string)
         |> result.replace_error("No such file")
       },
-      dependencies: dict.new(),
-      missing_dependencies: [],
+      installed: support.installed([]),
       scope:,
     )
   #(loaded, support.count(reads))

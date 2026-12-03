@@ -138,6 +138,23 @@ way:
 grice.run(list.append(rules.default(), rules.library()))
 ```
 
+The preview pack is a fourth set, of rules that find bugs real Gleam code
+has and wait there for the evidence the default set asks for. Its rules
+may change in any release:
+
+- `grice_rules/constant-length-comparison`: a length compared with a
+  negative number, or with 0 by `>=` or `<`, whose result is always the
+  same, such as `list.length(xs) >= 0`.
+- `grice_rules/random-always-zero`: `int.random(1)`, `int.random(0)` or
+  `float.truncate(float.random())`, a random number that is always 0.
+
+[How the sets change](https://github.com/alvivi/grice/blob/main/docs/RULES.md#how-the-sets-change)
+says how rules move between sets. Add the pack the same way:
+
+```gleam
+grice.run(list.append(rules.default(), rules.preview()))
+```
+
 ### Running your own rules
 
 Rules are Gleam code. Write them with `grice/rule`, and run them from an

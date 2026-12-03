@@ -114,7 +114,8 @@ fn glexer_comments(source: String) -> List(comments.Found) {
 // module of the installed packages, by name, each read as grice reads a
 // source, every byte kept.
 fn gleam_sources() -> List(#(String, String)) {
-  let assert Ok(#(installed, _missing)) = loader.installed(".")
+  let assert Ok(loader.Installed(sources: installed, ..)) =
+    loader.installed(".")
     as "the installed packages"
   list.flat_map(["src", "test"], fn(directory) {
     let assert Ok(files) = simplifile.get_files(directory) as directory

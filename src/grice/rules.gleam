@@ -68,10 +68,27 @@
 ////   grice.run(list.append(rules.default(), rules.library()))
 //// }
 //// ```
+////
+//// `preview` is the preview pack, a third opt-in set: rules that find bugs
+//// and wait there for the evidence the default set asks for. Its rules may
+//// change what they flag, move or go in any release, as
+//// [How the sets change](https://github.com/alvivi/grice/blob/main/docs/RULES.md#how-the-sets-change)
+//// says. A project runs it beside the default set the same way:
+////
+//// ```gleam
+//// import gleam/list
+//// import grice
+//// import grice/rules
+////
+//// pub fn main() -> Nil {
+////   grice.run(list.append(rules.default(), rules.preview()))
+//// }
+//// ```
 
 import gleam/list
 import gleam/string
 import grice/internal/rules/check_then_assert
+import grice/internal/rules/constant_length_comparison
 import grice/internal/rules/filter_then_length
 import grice/internal/rules/fold_plus
 import grice/internal/rules/ineffective_double_comparison
@@ -81,6 +98,7 @@ import grice/internal/rules/map_then_flatten
 import grice/internal/rules/needlessly_public_function
 import grice/internal/rules/no_echo
 import grice/internal/rules/no_length_for_emptiness
+import grice/internal/rules/random_always_zero
 import grice/internal/rules/reverse_then_first
 import grice/rule.{type Rule}
 
@@ -442,6 +460,78 @@ pub fn needlessly_public_function() -> Rule {
   documented(needlessly_public_function.rule())
 }
 
+/// The preview pack, an opt-in set that `gleam run -m grice` doesn't run:
+/// every rule below this one, in the order they're listed. Each finds bugs
+/// that real code has, and waits here for the evidence the default set
+/// asks for. Its rules may change what they flag, move to another set or
+/// go in any release, as
+/// [How the sets change](https://github.com/alvivi/grice/blob/main/docs/RULES.md#how-the-sets-change)
+/// says.
+pub fn preview() -> List(Rule) {
+  in_set(PreviewPack)
+}
+
+/// `grice_rules/constant-length-comparison`: a length compared with a
+/// negative number, or with 0 by `>=` or `<`, whose result is the same
+/// whatever the length: `list.length(xs) >= 0` is always True. A length is
+/// never negative, so asserting such a comparison checks nothing, and a
+/// condition on it always takes the same branch. It reads `list.length`,
+/// `list.count`, `string.length`, `string.byte_size`,
+/// `bit_array.byte_size`, `dict.size` and `set.size`, by what girard
+/// resolved the call to.
+///
+/// Flagged:
+///
+/// ```gleam
+/// pub fn split_test() {
+///   let parts = string.split("a,b,c", ",")
+///   assert list.length(parts) >= 0
+/// }
+/// ```
+///
+/// Fixed:
+///
+/// ```gleam
+/// pub fn split_test() {
+///   let parts = string.split("a,b,c", ",")
+///   assert list.length(parts) == 3
+/// }
+/// ```
+///
+/// [constant-length-comparison](https://github.com/alvivi/grice/blob/main/docs/RULES.md#constant-length-comparison)
+/// in the rule reference.
+pub fn constant_length_comparison() -> Rule {
+  documented(constant_length_comparison.rule())
+}
+
+/// `grice_rules/random-always-zero`: `int.random(1)`, `int.random(0)` or
+/// `float.truncate(float.random())`, a random number that is always 0.
+/// `int.random`'s upper bound is exclusive, as its docs say, and
+/// `float.random()` returns a Float below 1.0. It finds the functions by
+/// what girard resolved the calls to, nested or piped.
+///
+/// Flagged:
+///
+/// ```gleam
+/// pub fn coin() -> Bool {
+///   int.random(1) == 0
+/// }
+/// ```
+///
+/// Fixed:
+///
+/// ```gleam
+/// pub fn coin() -> Bool {
+///   int.random(2) == 0
+/// }
+/// ```
+///
+/// [random-always-zero](https://github.com/alvivi/grice/blob/main/docs/RULES.md#random-always-zero)
+/// in the rule reference.
+pub fn random_always_zero() -> Rule {
+  documented(random_always_zero.rule())
+}
+
 /// A built-in rule's entry in the catalogue of built-ins.
 @internal
 pub type Builtin {
@@ -465,6 +555,8 @@ pub type BuiltinSet {
   SimplifyPack
   /// `library()`.
   LibraryPack
+  /// `preview()`.
+  PreviewPack
 }
 
 /// When a built-in rule was added.
@@ -477,8 +569,8 @@ pub type Added {
 }
 
 /// Every built-in rule once, in the order of the rule reference: the
-/// default set, the simplify pack, then the library pack, each in its own
-/// order.
+/// default set, the simplify pack, the library pack, then the preview pack,
+/// each in its own order.
 @internal
 pub fn builtins() -> List(Builtin) {
   [
@@ -547,6 +639,18 @@ pub fn builtins() -> List(Builtin) {
       set: LibraryPack,
       added: AddedIn("0.4.0"),
       summary: "A public function that isn't public API, which no other Gleam module of the project refers to.",
+    ),
+    Builtin(
+      rule: constant_length_comparison(),
+      set: PreviewPack,
+      added: Unreleased,
+      summary: "A length compared with a negative number, or with 0 by `>=` or `<`, whose result is always the same.",
+    ),
+    Builtin(
+      rule: random_always_zero(),
+      set: PreviewPack,
+      added: Unreleased,
+      summary: "`int.random(1)`, `int.random(0)` or `float.truncate(float.random())`, a random number that is always 0.",
     ),
   ]
 }
