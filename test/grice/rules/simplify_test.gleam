@@ -19,6 +19,8 @@ pub fn simplify_has_each_rule_once_as_a_warning_test() {
       "grice_rules/filter-then-length",
       "grice_rules/reverse-then-first",
       "grice_rules/fold-plus",
+      "grice_rules/duplicate-guard-clause",
+      "grice_rules/all-clauses-identical",
       "grice_rules/constant-result-operation",
       "grice_rules/self-assigned-field",
     ]
@@ -70,6 +72,21 @@ pub fn latest(scores: List(Int)) -> Result(Int, Nil) {
 
 pub fn total(scores: List(Int)) -> Int {
   list.fold(scores, 0, fn(total, score) { score + total })
+}
+
+pub fn sized(n: Int, limit: Int) -> Int {
+  case n {
+    m if m > limit -> 1
+    k if k > limit -> 2
+    _ -> 3
+  }
+}
+
+pub fn greeting(ready: Bool) -> String {
+  case ready {
+    True -> \"Hello\"
+    False -> \"Hello\"
+  }
 }
 
 pub fn never(ready: Bool) -> Bool {

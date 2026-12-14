@@ -98,7 +98,9 @@ pub fn build_skipping(
 /// a bit array, whose segments hold expressions and can fail, `echo`,
 /// `panic`, `todo`, Float arithmetic, which raises on Erlang when it
 /// overflows, or `<>`, which raises on JavaScript for a string past its
-/// length limit.
+/// length limit. Comparing a value is taken to run no code, as for every
+/// value Gleam code makes; a foreign JavaScript value whose fields run code
+/// when read, such as getters, can break that.
 pub fn is_plain(expression: glance.Expression) -> Bool {
   case expression {
     glance.Int(..)
@@ -149,7 +151,9 @@ fn is_constructor(callee: glance.Expression) -> Bool {
   }
 }
 
-fn is_uppercase(name: String) -> Bool {
+/// Whether `name`, a name from the syntax tree, starts with an uppercase
+/// letter, as a constructor's does.
+pub fn is_uppercase(name: String) -> Bool {
   case string.pop_grapheme(name) {
     Ok(#(first, _rest)) -> string.lowercase(first) != first
     Error(Nil) -> False
@@ -187,11 +191,53 @@ fn is_plain_operator(operator: glance.BinaryOperator) -> Bool {
   }
 }
 
+/// The sentence that ends a hint whose rewrite drops code that can be all
+/// that fixed a type.
+pub const annotate = "If the compiler then can't infer a type, annotate it."
+
+/// The source at `span`, when a hint can write it in a code span: on one
+/// line, with no line feed, whose layout a hint can't show, and no
+/// carriage return, which sends a terminal back to the start of the line;
+/// and with no backtick, which would end the span. All are found by
+/// codepoint: a combining mark after one makes a grapheme of the two,
+/// which a search by grapheme, as on Erlang, wouldn't find.
+pub fn inline_source(
+  module_facts: ModuleFacts(kind),
+  span: glance.Span,
+) -> Result(String, Nil) {
+  use text <- result.try(source_of(module_facts, span))
+  let breaks =
+    string.to_utf_codepoints(text)
+    |> list.any(fn(codepoint) {
+      let code = string.utf_codepoint_to_int(codepoint)
+      code == 10 || code == 13 || code == 96
+    })
+  case breaks {
+    True -> Error(Nil)
+    False -> Ok(text)
+  }
+}
+
 /// The code that runs `operand`, the source of an operand that isn't
 /// plain, then gives `value`, to write in place of the expression a hint
 /// replaces: `{ let _ = <operand> <value> }`.
 pub fn keep_then(operand: String, value: String) -> String {
-  "{ let _ = " <> operand <> " " <> value <> " }"
+  keep_each_then([operand], value)
+}
+
+/// The code that runs each of `operands`, the sources of operands that
+/// aren't plain, once and in order, then gives `value`:
+/// `{ let _ = <first> let _ = <second> <value> }`. A value that starts
+/// with `-` is written in a block of its own, `{ let _ = f() { -n } }`,
+/// since after an operand it would be read as a subtraction from it; any
+/// other start of an expression begins a new one there.
+pub fn keep_each_then(operands: List(String), value: String) -> String {
+  let kept = list.map(operands, fn(operand) { "let _ = " <> operand <> " " })
+  let value = case string.starts_with(value, "-") {
+    True -> "{ " <> value <> " }"
+    False -> value
+  }
+  "{ " <> string.concat(kept) <> value <> " }"
 }
 
 /// The source at `span`, in glance's units, exactly as written.

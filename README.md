@@ -104,6 +104,10 @@ say:
   `list.last`.
 - `grice_rules/fold-plus`: a `list.fold` that sums a list of ints from 0,
   for `int.sum`.
+- `grice_rules/duplicate-guard-clause`: a clause with a guard whose
+  patterns and guard repeat an earlier clause's, so it never runs.
+- `grice_rules/all-clauses-identical`: a `case` whose clauses all give the
+  same value, for that value.
 - `grice_rules/constant-result-operation`: an operation whose result a
   constant operand decides, such as `e && False`, `!True`, or `e * 0` on
   Erlang, for its value.

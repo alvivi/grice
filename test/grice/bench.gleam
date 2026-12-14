@@ -100,7 +100,7 @@ const typed_lint_budget = 62_428_000
 
 const project_lint_budget = 1_264_000
 
-const built_in_lint_budget = 76_984_000
+const built_in_lint_budget = 86_274_000
 
 const measured_passes = 3
 

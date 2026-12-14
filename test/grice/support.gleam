@@ -371,6 +371,262 @@ pub fn project_on_target(
   |> testing.run(rules)
 }
 
+/// Run `rules` over `source`, as `src/app.gleam`, beside a module
+/// `variants` with a custom type `T`, of `A(Int)` and `B`, and a record
+/// `Named(a: Int, b: Int)`, on both targets, as `project_on_both_targets`
+/// does.
+pub fn beside_variants(source: String, rules: List(Rule)) -> testing.Run {
+  project_on_both_targets(
+    "",
+    [#("src/app.gleam", source), #("src/variants.gleam", variants)],
+    rules,
+  )
+}
+
+/// A module to run `beside_variants`, whose every function has a `case`
+/// the compiler reports, matching on a subject whose variant it knows: a
+/// literal, a value built only to match, a variable bound to one, a block
+/// whose statements bind or narrow what it gives, or a variable a `case`,
+/// `let assert` or `as` narrows. `clauses(matched, missed)` writes each
+/// `case`'s clauses, given a pattern the subject's value matches and one
+/// it can't; they may read `g`, a constant.
+pub fn known_subjects(clauses: fn(String, String) -> String) -> String {
+  let a = clauses("A(_)", "B")
+  let b = clauses("B", "A(_)")
+  let bool = clauses("True", "False")
+  "import variants.{type T, A, A as AliasA, B}
+
+pub const g = True
+
+pub fn bool() -> Int {
+  case True {
+" <> bool <> "
+  }
+}
+
+pub fn record() -> Int {
+  case A(1) {
+" <> a <> "
+  }
+}
+
+pub fn qualified() -> Int {
+  case variants.B {
+" <> b <> "
+  }
+}
+
+pub fn qualified_call() -> Int {
+  case variants.A(1) {
+" <> a <> "
+  }
+}
+
+pub fn aliased_call() -> Int {
+  case AliasA(1) {
+" <> a <> "
+  }
+}
+
+pub fn local_alias() -> Int {
+  let make = A
+  case make(1) {
+" <> a <> "
+  }
+}
+
+pub fn built() -> Int {
+  let r = B
+  case r {
+" <> b <> "
+  }
+}
+
+pub fn bound() -> Int {
+  let x = True
+  case x {
+" <> bool <> "
+  }
+}
+
+pub fn renamed() -> Int {
+  let r = A(1)
+  let s = r
+  case s {
+" <> a <> "
+  }
+}
+
+pub fn block_value() -> Int {
+  let r = {
+    A(1)
+  }
+  case r {
+" <> a <> "
+  }
+}
+
+pub fn block_subject() -> Int {
+  case { A(1) } {
+" <> a <> "
+  }
+}
+
+pub fn shadowed(r: T) -> Int {
+  let _ = r
+  case {
+    let r = A(1)
+    r
+  } {
+" <> a <> "
+  }
+}
+
+pub fn asserted_in_block(r: T) -> Int {
+  case {
+    let assert A(_) = r
+    r
+  } {
+" <> a <> "
+  }
+}
+
+pub fn tuple_index() -> Int {
+  let pair = #(A(1), 0)
+  case pair.0 {
+" <> a <> "
+  }
+}
+
+pub fn destructured() -> Int {
+  let #(r, _) = #(A(1), 0)
+  case r {
+" <> a <> "
+  }
+}
+
+pub fn tuple(x: Bool, n: Int) -> Int {
+  case #(x, n) {
+" <> clauses("#(True, _)", "#(False, _)") <> "
+  }
+}
+
+pub fn list(n: Int) -> Int {
+  case [n] {
+" <> clauses("[_]", "_") <> "
+  }
+}
+
+pub fn nested(x: Bool) -> Int {
+  case x {
+    True ->
+      case x {
+" <> bool <> "
+      }
+    False -> 0
+  }
+}
+
+pub fn enclosing(r: T) -> Int {
+  case r {
+    A(_) ->
+      case r {
+" <> a <> "
+      }
+    B -> 0
+  }
+}
+
+pub fn two_subjects(r: T) -> Int {
+  case r, 1 {
+    B, _ ->
+      case r {
+" <> b <> "
+      }
+    A(_), _ -> 0
+  }
+}
+
+pub fn echoed(r: T) -> Int {
+  case echo r {
+    A(_) ->
+      case r {
+" <> a <> "
+      }
+    B -> 0
+  }
+}
+
+pub fn renamed_inside(r: T) -> Int {
+  case r {
+    A(_) -> {
+      let s = r
+      case s {
+" <> a <> "
+      }
+    }
+    B -> 0
+  }
+}
+
+pub fn bound_as(r: T) -> Int {
+  case r {
+    A(_) as y ->
+      case y {
+" <> a <> "
+      }
+    B -> 0
+  }
+}
+
+pub fn asserted(r: T) -> Int {
+  let assert A(_) = r
+  case r {
+" <> a <> "
+  }
+}
+
+pub fn asserted_echo(r: T) -> Int {
+  let assert A(_) = echo r
+  case r {
+" <> a <> "
+  }
+}
+
+pub fn asserted_as(r: T) -> Int {
+  let assert A(_) as y = r
+  case y {
+" <> a <> "
+  }
+}
+
+pub fn closure(r: T) -> Int {
+  case r {
+    B -> {
+      let h = fn() {
+        case r {
+" <> b <> "
+        }
+      }
+      h()
+    }
+    A(_) -> 0
+  }
+}
+"
+}
+
+const variants =
+  "pub type T {
+  A(Int)
+  B
+}
+
+pub type Named {
+  Named(a: Int, b: Int)
+}
+"
+
 // Rules
 //
 // Rules made for the tests, with the `fixture/` prefix of the fixture

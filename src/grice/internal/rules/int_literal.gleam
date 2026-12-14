@@ -9,7 +9,10 @@
 //// `0b`, with `_` between digits. Anything else is not a literal: stacked
 //// signs, such as `- -0`, which the compiler warns on, and a value outside
 //// JavaScript's safe integers, `-(2^53 - 1)` to `2^53 - 1`, so a rule
-//// gives the same verdict on both targets and on both runtimes.
+//// gives the same verdict on both targets and on both runtimes. Zero is
+//// `0` in every spelling, `-0`, `-0x0` and `- 0` included, since on
+//// JavaScript a negative zero, which equals `0`, hashes apart from it in
+//// a dict or a set.
 
 import glance
 import gleam/bool
@@ -28,7 +31,7 @@ pub fn value(expression: glance.Expression) -> Result(Int, Nil) {
     glance.NegateInt(value: glance.Int(value: text, ..), ..) ->
       case string.starts_with(text, "-") {
         True -> Error(Nil)
-        False -> parse(text) |> result.map(int.negate)
+        False -> parse(text) |> result.map(negate)
       }
     _ -> Error(Nil)
   }
@@ -38,9 +41,9 @@ pub fn value(expression: glance.Expression) -> Result(Int, Nil) {
 /// expression or an `Int` pattern: an optional `-`, then a decimal, `0x`,
 /// `0o` or `0b` number with `_` between its digits.
 pub fn parse(text: String) -> Result(Int, Nil) {
-  let #(sign, unsigned) = case text {
-    "-" <> rest -> #(-1, rest)
-    _ -> #(1, text)
+  let #(negative, unsigned) = case text {
+    "-" <> rest -> #(True, rest)
+    _ -> #(False, text)
   }
   let #(base, digits) = case unsigned {
     "0x" <> rest -> #(16, rest)
@@ -60,7 +63,10 @@ pub fn parse(text: String) -> Result(Int, Nil) {
     base,
   ))
   use <- bool.guard(when: magnitude > largest, return: Error(Nil))
-  Ok(sign * magnitude)
+  case negative {
+    True -> Ok(negate(magnitude))
+    False -> Ok(magnitude)
+  }
 }
 
 /// The operator that compares the same way with its operands swapped, so
@@ -72,5 +78,14 @@ pub fn mirror(operator: glance.BinaryOperator) -> glance.BinaryOperator {
     glance.GtInt -> glance.LtInt
     glance.GtEqInt -> glance.LtEqInt
     _ -> operator
+  }
+}
+
+// `magnitude` negated, with zero kept `0`, where `int.negate` gives a
+// negative zero on JavaScript.
+fn negate(magnitude: Int) -> Int {
+  case magnitude {
+    0 -> 0
+    _ -> -magnitude
   }
 }

@@ -25,9 +25,7 @@ import glance
 import gleam/bool
 import gleam/list
 import gleam/option
-import gleam/result
 import gleam/set.{type Set}
-import gleam/string
 import grice/facts.{type ModuleFacts, type Syntax}
 import grice/internal/rules/int_literal
 import grice/internal/rules/operands
@@ -212,13 +210,13 @@ fn report(
       rule.report(at: span, label: "always " <> result)
       |> rule.with_message([message(operator, side, result)])
       |> rule.with_hint(
-        hint(operator, operand, side, result, module_facts) <> " " <> annotate,
+        hint(operator, operand, side, result, module_facts)
+        <> " "
+        <> operands.annotate,
       )
     }
   }
 }
-
-const annotate = "If the compiler then can't infer a type, annotate it."
 
 fn message(operator: Operator, side: Side, result: String) -> String {
   case operator, side {
@@ -269,9 +267,9 @@ fn hint(
 }
 
 // The edit that keeps an operand that runs code, then gives `result`:
-// written out when the operand is on one line, and in words when it spans
-// more, whose layout a hint can't show, or holds a backtick, which would
-// end the code span the edit is written in.
+// written out when `operands.inline_source` can write the operand in a
+// code span, and in words when it spans lines, holds a carriage return or
+// holds a backtick.
 fn keep(
   operand: glance.Expression,
   side: Side,
@@ -279,15 +277,7 @@ fn keep(
   replaced: String,
   module_facts: ModuleFacts(Syntax),
 ) -> String {
-  let one_line =
-    operands.source_of(module_facts, operand.location)
-    |> result.try(fn(kept) {
-      case breaks_the_edit(kept) {
-        True -> Error(Nil)
-        False -> Ok(kept)
-      }
-    })
-  case one_line {
+  case operands.inline_source(module_facts, operand.location) {
     Ok(kept) ->
       "Write `"
       <> operands.keep_then(kept, result)
@@ -305,18 +295,6 @@ fn keep(
       <> result
       <> "`."
   }
-}
-
-// Whether `source` holds a line break or a backtick, found by codepoint:
-// a combining mark after either makes a grapheme of the two, which a
-// search by grapheme, as on Erlang, wouldn't find.
-fn breaks_the_edit(source: String) -> Bool {
-  source
-  |> string.to_utf_codepoints
-  |> list.any(fn(codepoint) {
-    let code = string.utf_codepoint_to_int(codepoint)
-    code == 10 || code == 96
-  })
 }
 
 fn symbol(operator: Operator) -> String {

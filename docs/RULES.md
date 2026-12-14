@@ -26,9 +26,9 @@ A rule is in the default set only when it passes five tests:
 A pack's rules pass tests 1, 2 and 4, and a project opts in to them. The
 simplify pack's rules flag code that no Gleam source calls wrong (test 3):
 code that is correct but takes the long way round, where shorter code does
-the same: one standard library function, or less code, such as an
-operation whose result its constant operand decides, or a field set to the
-value it has. Each rewrite it suggests gives the same result on the target
+the same: one standard library function, or less code, such as a clause
+that never runs, a `case` whose clauses do the same, an operation whose
+result its constant operand decides, or a field set to the value it has. Each rewrite it suggests gives the same result on the target
 grice lints for (see [fold-plus](#fold-plus) and
 [constant-result-operation](#constant-result-operation) for code also built
 for JavaScript), calls any function passed to it the same way, and keeps
@@ -179,17 +179,23 @@ echo step
 | [`grice_rules/filter-then-length`](#filter-then-length) | `list.filter` then `list.length`, for `list.count`. |
 | [`grice_rules/reverse-then-first`](#reverse-then-first) | `list.reverse` then `list.first`, for `list.last`. |
 | [`grice_rules/fold-plus`](#fold-plus) | A `list.fold` that sums a list of ints from 0, for `int.sum`. |
+| [`grice_rules/duplicate-guard-clause`](#duplicate-guard-clause) | A clause with a guard whose patterns and guard repeat an earlier clause's, so it never runs. |
+| [`grice_rules/all-clauses-identical`](#all-clauses-identical) | A `case` whose clauses all give the same value, for that value. |
 | [`grice_rules/constant-result-operation`](#constant-result-operation) | An operation whose result a constant operand decides, such as `e && False`, `!True`, or `e * 0` on Erlang, for its value. |
 | [`grice_rules/self-assigned-field`](#self-assigned-field) | A field of a record update set to the value it already has, as in `Point(..point, x: point.x)`. |
 
 Each rule flags code that is correct but takes the long way round, where
 shorter code does the same: one standard library function, for the first
-five, or less code: an operation whose result its constant operand
-decides, or a field set to the value it has. Each rewrite it suggests gives
+five, or less code: a clause that never runs, a `case` whose clauses do the
+same, an operation whose result its constant operand decides, or a field
+set to the value it has. Each rewrite it suggests gives
 the same result on the target grice lints for, calls any function passed to
-it the same way, and keeps any code it would drop that runs. Where code a
-hint drops was all that fixed a type, the compiler may then ask for an
-annotation, so the hint says to add one.
+it the same way, and keeps any code it would drop that runs. These claims
+take comparing and hashing a value to run no code, as for every value Gleam
+code makes; a foreign JavaScript value whose fields run code when read,
+such as getters, can break them. Where code a hint drops was all that fixed
+a type, the compiler may then ask for an annotation, so the hint says to
+add one.
 
 The five rules that read calls, map-then-flatten to fold-plus, find the
 functions by what [girard](https://hexdocs.pm/girard)
@@ -804,6 +810,230 @@ pub fn total(prices: List(Int)) -> Int {
 fixing. To keep the fold, put
 `// grice-ignore grice_rules/fold-plus: <reason>` on the line above it.
 
+## duplicate-guard-clause
+
+`grice_rules/duplicate-guard-clause` reports a clause with a guard whose
+patterns and guard repeat those of an earlier clause of the same `case`,
+as in `Ok(m) if m > 0` after `Ok(n) if n > 0`. Each of its alternatives
+must have an equal one in the earlier clause. Patterns and guards are
+compared as written, with any names their variables bind: `Ok(n) if n > 0`
+and `Ok(m) if m > 0` are equal, and so are `_` and `_name`. A shorthand
+field, `x:`, is the field `x: x` it stands for, so `Point(x:, ..) if x > 0`
+and `Point(x: across, ..) if across > 0` are equal too. The rule reads the
+syntax tree and needs no types.
+
+**Why.** A guard has no effects, so on the same values it gives the same
+answer. Every value the later clause would match reaches the earlier one
+first, and the later clause never runs, so its body is dead code. Real
+code has repeated a guarded clause in a parser, after other clauses.
+
+Flagged:
+
+```gleam
+pub fn describe(reading: Reading, limit: Int) -> String {
+  case reading {
+    Valid(value) if value > limit -> "high"
+    Missing -> "missing"
+    Valid(level) if level > limit -> "too high"
+    Valid(_) -> "normal"
+  }
+}
+```
+
+Fixed:
+
+```gleam
+pub fn describe(reading: Reading, limit: Int) -> String {
+  case reading {
+    Valid(value) if value > limit -> "high"
+    Missing -> "missing"
+    Valid(_) -> "normal"
+  }
+}
+```
+
+**The hint.** It says to remove the clause, and names the line of the
+earlier one. The clause's body can be all that fixed a type: in
+`fn score(points, limit, bonus)`, a repeated clause that gives `bonus` may
+be all that makes it an Int. So the hint ends "If the compiler then can't
+infer a type, annotate it.": annotate the parameter, as in
+`fn score(points: Int, limit: Int, bonus: Int)`.
+
+**What it leaves alone.**
+
+- A later clause with no guard, which runs when the guard fails, and a
+  clause whose patterns or guard differ in any way, such as `0x1` and `1`,
+  or labelled arguments in another order.
+- A `case` the compiler may know more about. The compiler knows which
+  variant some subjects are, and reports a clause that can't match, so the
+  rule reads a `case` only when the compiler can't know any subject's
+  variant: a call of a function, a field access, an operator, a `case`, a
+  block that holds only one of these, `!` or `-` of one, a tuple index of
+  one, or a variable that is a parameter, or that a `let` or a pattern
+  binds from one of these. A block with a statement before its last
+  expression is left alone, as the statement can bind or narrow what that
+  expression reads. A variable the compiler may narrow is left alone:
+  one a `case` around this one matches on, `echo` around it or not, one
+  given to `let assert`, and one bound with `as`. So are literals,
+  constructors and records however written, tuples, lists, bit arrays,
+  functions and module constants.
+- A clause the compiler may report as unreachable: one whose patterns
+  overlap those of an earlier clause with no guard, or of an earlier
+  alternative of its own. Patterns overlap unless the rule shows they
+  can't match the same value: Int or Float literals of other values;
+  strings and string prefixes whose texts, as written, escapes included,
+  can't match the same string, as the compiler compares them; other
+  constructors, read through the module's imports and aliases; or lists
+  of lengths that can't match. Literals in an earlier clause never cover
+  a variable in a later one, since no list of literals is every value.
+- A `case` with a bit-array pattern, where a segment can make a clause
+  unreachable on its own.
+- The body of a function that an `@external` for the project's target
+  replaces, which never runs there.
+
+**Suppressing it.** To keep a clause, put
+`// grice-ignore grice_rules/duplicate-guard-clause: <reason>` on the line
+above it.
+
+## all-clauses-identical
+
+`grice_rules/all-clauses-identical` reports a `case` of two or more
+clauses whose bodies are all the same, so it gives the same value
+whichever clause matches. Bodies are compared as written, and none may
+use a variable its clause binds or a variable the `case` matches on. A
+shorthand field, `x:`, is the field `x: x` it stands for, so
+`Reading(value:)` and `Reading(value: value)` are the same body. Guards may
+differ: they have no effects, and some clause matches, but a guard that
+runs code is left alone (see below).
+
+**Why.** The patterns and guards decide nothing, so the `case` says in more
+code what its body says alone. Real code has written a `dict.upsert`
+callback that gives the same value whether the key is there or not, which
+is `dict.insert`.
+
+Flagged:
+
+```gleam
+pub fn greeting(role: Role) -> String {
+  case role {
+    Admin -> "Welcome"
+    Guest -> "Welcome"
+  }
+}
+```
+
+Fixed:
+
+```gleam
+pub fn greeting(_role: Role) -> String {
+  "Welcome"
+}
+```
+
+**The hint.** It says to replace the `case` with the body its clauses
+share. Where a subject runs code, as a call does, the hint keeps it,
+exactly as written and once: a `case` on `load(path)` whose clauses all
+give `Nil` becomes `{ let _ = load(path) Nil }`, and several such subjects
+are kept in order. A body that starts with `-` is put in a block of its
+own, as in `{ let _ = load(path) { -n } }`, since `load(path) -n` would be
+a subtraction. A subject runs code unless it only reads values, as
+[constant-result-operation](#constant-result-operation) says. A body or
+subject over several lines, or one that holds a carriage return or a
+backtick, is named rather than printed: the hint says to keep each subject
+that runs code once, with `let _ =`, in a block that then gives the body.
+
+Where every subject is plain and the body the clauses share is a binary
+operator, a pipe included, or starts with `-`, the hint puts the body in
+a block, so it groups as the `case` did wherever the `case` is. For
+`2 * case flag { True -> 1 + 2 False -> 1 + 2 }`, which gives 6, the hint
+is to write `{ 1 + 2 }`, as `2 * 1 + 2` gives 4; and after a statement,
+as in `value()` then a `case` that gives `-n`, a bare `-n` would subtract
+from it. A body that is a call gets a block too where the `case` is the
+function of a `use` or on the right of a pipe, as Gleam gives the
+argument to the call there: `use n <- make(7)` calls
+`make(7, fn(n) { .. })`, where `use n <- { make(7) }` gives the callback
+to what `make(7)` returns, as the `case` did. A body over several lines
+is named rather than printed.
+
+The patterns can be all that fixed a type. In
+`fn label(point) { case point { Point(x: 0, ..) -> "on" _ -> "on" } }`,
+`point` is a `Point`, and in `fn label(point) { "on" }` it can be
+anything. So the hint ends "If the compiler then can't infer a type,
+annotate it.": annotate the parameter, as in `fn label(point: Point)`, or
+the value passed in.
+
+**The upsert hint.** Where the `case` is the whole body of a function of
+one parameter given to `dict.upsert`, and matches on that parameter, the
+hint says to call `dict.insert` with the value instead. There, the
+callback's patterns can be all that fixed the dict's value type, as in
+`fn(entry) { case entry { Some(0) -> start _ -> start } }`, so annotate
+the dict given to `dict.upsert`, as in `counts: Dict(String, Int)`. On
+JavaScript, the hint says so only when the value runs no code:
+`dict.insert` would run that code before the lookup `dict.upsert` makes,
+and there the lookup can raise, as when hashing a long list overflows the
+stack. Otherwise it gives the first hint, which keeps the value in the
+callback. The rule finds `dict.upsert` by what
+[girard](https://hexdocs.pm/girard) resolved the call to, under any alias
+or imported unqualified, and only where gleam_stdlib supplies `gleam/dict`
+(see [The preview pack](#the-preview-pack)). Where girard has no answer,
+the finding stays, with the first hint.
+
+Flagged:
+
+```gleam
+pub fn mark(seen: Dict(String, Bool), key: String) -> Dict(String, Bool) {
+  dict.upsert(seen, key, fn(entry) {
+    case entry {
+      Some(_) -> True
+      None -> True
+    }
+  })
+}
+```
+
+Fixed:
+
+```gleam
+pub fn mark(seen: Dict(String, Bool), key: String) -> Dict(String, Bool) {
+  dict.insert(seen, key, True)
+}
+```
+
+**What it leaves alone.**
+
+- Bodies that differ in any way, that use a variable their clause binds,
+  or that use a variable the `case` matches on: a clause's pattern
+  narrows it, so `measure.value` can read a field at another position in
+  each clause, and wouldn't compile outside the `case`.
+- Bodies that hold `echo`, `panic`, `todo`, `assert` or `let assert`,
+  which say where they are, or that make a function: a `fn`, a capture or
+  a `use`, whose callback is one. Two functions made in two places differ
+  on Erlang. The compiler also makes one where a constructor with fields
+  is named as a value, as `Item` in `True -> Item`, and writes a constant
+  out where it's read, so a body that reads a constant that can hold a
+  constructor, as `const make = Item` does, is left alone as well. That
+  reads the name's type from [girard](https://hexdocs.pm/girard): a
+  constructor without fields, such as `None`, a constant of a prelude type
+  that holds no function, such as an `Int`, and a reference to a module's
+  function make none, and where girard has no answer, the `case` is left
+  alone.
+- A `case` with a guard that runs code, as
+  [constant-result-operation](#constant-result-operation) says of an
+  operand. On JavaScript, `<>` raises for a string past V8's length
+  limit, and a bit array for an Int it can't encode, so the guard can
+  decide whether the `case` gives its value at all. It's left alone on
+  every target.
+- A `case` the compiler may know more about, or with a clause it may
+  report as unreachable, read as
+  [duplicate-guard-clause](#duplicate-guard-clause) reads them, and a
+  `case` with a bit-array pattern.
+- The body of a function that an `@external` for the project's target
+  replaces, which never runs there.
+
+**Suppressing it.** To keep a `case`, put
+`// grice-ignore grice_rules/all-clauses-identical: <reason>` on the line
+above it.
+
 ## constant-result-operation
 
 `grice_rules/constant-result-operation` reports an operation whose result
@@ -859,8 +1089,9 @@ A call, a pipe, a block, a `case`, a function, a bit array, `echo`,
 `panic`, `todo`, Float arithmetic, which raises on Erlang when it
 overflows, and `<>`, which raises on JavaScript for a string past its
 length limit, all run code. An operand over several lines, or one that
-holds a backtick, is named rather than printed: the hint says to keep that
-side once, with `let _ =`, in a block that then gives the value. Where the other operand never runs, in
+holds a carriage return or a backtick, is named rather than printed: the
+hint says to keep that side once, with `let _ =`, in a block that then
+gives the value. Where the other operand never runs, in
 `False && e` and `True || e`, the hint drops it.
 
 Code a hint drops can be all that fixed a type. In

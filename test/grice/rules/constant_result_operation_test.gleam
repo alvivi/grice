@@ -140,3 +140,21 @@ pub fn marked() -> Bool {
   assert hint
     == "Write a block in place of the `&&` that keeps the left side once, with `let _ =`, then gives `False`. If the compiler then can't infer a type, annotate it."
 }
+
+// A raw carriage return in the kept operand, which would send a terminal
+// back to the start of the line, makes it one the hint names too.
+pub fn constant_result_operation_names_an_operand_with_a_carriage_return_test() {
+  let assert [Diagnostic(hint: Some(hint), ..)] =
+    "pub fn check(text: String) -> Bool {
+  text != \"\"
+}
+
+pub fn returned() -> Bool {
+  check(\"a\rb\") && False
+}
+"
+    |> support.on_both_targets([rules.constant_result_operation()])
+    |> testing.diagnostics
+  assert hint
+    == "Write a block in place of the `&&` that keeps the left side once, with `let _ =`, then gives `False`. If the compiler then can't infer a type, annotate it."
+}

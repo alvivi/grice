@@ -145,7 +145,9 @@ pub fn hidden() -> Nil {
 // shows that `gleam run -m grice` runs the default set alone: a map then a
 // flatten in `parse_positive`, a field set to the value it has in
 // `revisit`, a length compared with 0 and an operation that is always
-// False in `has_name`, and a random number that is always 0 in `roll`.
+// False in `has_name`, a random number that is always 0 in `roll`, and a
+// guarded clause that repeats an earlier one and a `case` whose clauses
+// give the same value in `size`.
 const built_in_app =
   "import gleam/int
 import gleam/io
@@ -188,6 +190,14 @@ pub fn has_name(name: String) -> Bool {
 
 pub fn roll() -> Int {
   int.random(1)
+}
+
+pub fn size(count: Int, limit: Int) -> String {
+  case count {
+    n if n > limit -> \"large\"
+    m if m > limit -> \"large\"
+    _ -> \"large\"
+  }
 }
 "
 
