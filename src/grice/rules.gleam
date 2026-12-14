@@ -38,7 +38,8 @@
 //// `simplify` is an opt-in pack, which `gleam run -m grice` doesn't run:
 //// rules for code that is correct but takes the long way round, where
 //// shorter code does the same on the target grice lints for: one standard
-//// library function, or less code (see `fold_plus` and
+//// library function, or less code, such as a clause that never runs or a
+//// `case` whose clauses do the same (see `fold_plus` and
 //// `constant_result_operation` for code also built for JavaScript). No rule
 //// is in more than one set, so a project adds the pack to the default set
 //// in an entry module of its own:
@@ -88,9 +89,11 @@
 
 import gleam/list
 import gleam/string
+import grice/internal/rules/all_clauses_identical
 import grice/internal/rules/check_then_assert
 import grice/internal/rules/constant_length_comparison
 import grice/internal/rules/constant_result_operation
+import grice/internal/rules/duplicate_guard_clause
 import grice/internal/rules/filter_then_length
 import grice/internal/rules/fold_plus
 import grice/internal/rules/ineffective_double_comparison
@@ -240,9 +243,10 @@ pub fn check_then_assert() -> Rule {
 /// The simplify pack, an opt-in set that `gleam run -m grice` doesn't run:
 /// every rule below this one, in the order they're listed. Each flags code
 /// that is correct but takes the long way round, where shorter code does
-/// the same: one standard library function, or less code, such as an
-/// operation whose result its constant operand decides, or a field set to
-/// the value it has. Each rewrite it suggests gives the same result on the
+/// the same: one standard library function, or less code, such as a clause
+/// that never runs, a `case` whose clauses do the same, an operation whose
+/// result its constant operand decides, or a field set to the value it
+/// has. Each rewrite it suggests gives the same result on the
 /// target grice lints for, calls any function passed to it the same way,
 /// and keeps any code it would drop that runs; where code it drops was all
 /// that fixed a type, its hint says to annotate it. `fold_plus` and
@@ -392,6 +396,79 @@ pub fn reverse_then_first() -> Rule {
 /// in the rule reference.
 pub fn fold_plus() -> Rule {
   documented(fold_plus.rule())
+}
+
+/// `grice_rules/duplicate-guard-clause`: a clause with a guard that
+/// repeats an earlier clause of its `case`, the same patterns and the same
+/// guard, whatever its variables are named. The earlier clause matches
+/// every value it would first, and a guard has no effects, so it gives the
+/// same answer on the same values and the later clause never runs. It's
+/// silent wherever the compiler may already report the clause.
+///
+/// Flagged, where the third clause repeats the first:
+///
+/// ```gleam
+/// pub fn describe(reading: Reading, limit: Int) -> String {
+///   case reading {
+///     Valid(value) if value > limit -> "high"
+///     Missing -> "missing"
+///     Valid(level) if level > limit -> "too high"
+///     Valid(_) -> "normal"
+///   }
+/// }
+/// ```
+///
+/// Fixed:
+///
+/// ```gleam
+/// pub fn describe(reading: Reading, limit: Int) -> String {
+///   case reading {
+///     Valid(value) if value > limit -> "high"
+///     Missing -> "missing"
+///     Valid(_) -> "normal"
+///   }
+/// }
+/// ```
+///
+/// [duplicate-guard-clause](https://github.com/alvivi/grice/blob/main/docs/RULES.md#duplicate-guard-clause)
+/// in the rule reference.
+pub fn duplicate_guard_clause() -> Rule {
+  documented(duplicate_guard_clause.rule())
+}
+
+/// `grice_rules/all-clauses-identical`: a `case` of two or more clauses
+/// that all give the same value, so the `case` gives it whichever clause
+/// matches. The value says the same in less code: the hint replaces the
+/// `case` with it, and keeps a subject that runs code exactly once, as in
+/// `{ let _ = load(path) Nil }`. On the callback of `dict.upsert`,
+/// `dict.insert` sets the value in one call. It's silent wherever the
+/// compiler may already report the `case` or one of its clauses.
+///
+/// Flagged:
+///
+/// ```gleam
+/// pub fn mark(seen: Dict(String, Bool), key: String) -> Dict(String, Bool) {
+///   dict.upsert(seen, key, fn(entry) {
+///     case entry {
+///       Some(_) -> True
+///       None -> True
+///     }
+///   })
+/// }
+/// ```
+///
+/// Fixed:
+///
+/// ```gleam
+/// pub fn mark(seen: Dict(String, Bool), key: String) -> Dict(String, Bool) {
+///   dict.insert(seen, key, True)
+/// }
+/// ```
+///
+/// [all-clauses-identical](https://github.com/alvivi/grice/blob/main/docs/RULES.md#all-clauses-identical)
+/// in the rule reference.
+pub fn all_clauses_identical() -> Rule {
+  documented(all_clauses_identical.rule())
 }
 
 /// `grice_rules/constant-result-operation`: an operation whose result its
@@ -698,6 +775,18 @@ pub fn builtins() -> List(Builtin) {
       set: SimplifyPack,
       added: AddedIn("0.3.0"),
       summary: "A `list.fold` that sums a list of ints from 0, for `int.sum`.",
+    ),
+    Builtin(
+      rule: duplicate_guard_clause(),
+      set: SimplifyPack,
+      added: Unreleased,
+      summary: "A clause with a guard whose patterns and guard repeat an earlier clause's, so it never runs.",
+    ),
+    Builtin(
+      rule: all_clauses_identical(),
+      set: SimplifyPack,
+      added: Unreleased,
+      summary: "A `case` whose clauses all give the same value, for that value.",
     ),
     Builtin(
       rule: constant_result_operation(),

@@ -1,0 +1,346 @@
+---
+version: 2.0.2
+title: built-in duplicate-guard-clause: flagged samples
+file: ./test/grice/rules/duplicate_guard_clause_test.gleam
+test_name: duplicate_guard_clause_flagged_samples_test
+---
+-- gleam.toml
+target = "erlang"
+-- src/app.gleam
+//// Every form duplicate-guard-clause reports, one per function. These
+//// functions never run: the module is here to be linted, and compiled by
+//// every build with `--warnings-as-errors`, which shows the compiler is
+//// silent on it.
+
+import gleam/int
+
+pub type Reading {
+  Valid(Int)
+  Missing
+}
+
+pub type Sensor {
+  Sensor(reading: Reading, limit: Int)
+}
+
+pub type Point {
+  Point(x: Int, y: Int)
+}
+
+/// The repeat names its binding otherwise, and its guard reads an outer
+/// variable, `limit`. `Missing` matches other values, so the repeat is
+/// reachable, and never runs.
+pub fn describe(reading: Reading, limit: Int) -> String {
+  case reading {
+    Valid(value) if value > limit -> "high"
+    Missing -> "missing"
+    Valid(level) if level > limit -> "too high"
+    Valid(_) -> "normal"
+  }
+}
+
+/// Alternatives, each of the repeat's with an equal one, in another order.
+pub fn either(pair: #(Int, Int), limit: Int) -> String {
+  case pair {
+    #(x, 0) | #(0, x) if x > limit -> "one side"
+    #(0, y) | #(y, 0) if y > limit -> "one side again"
+    _ -> "neither"
+  }
+}
+
+/// Alternatives an earlier clause has with another, after two clauses that
+/// have them apart: both repeats are of the third clause.
+pub fn apart(n: Int, keep: Bool) -> Int {
+  case n {
+    0 if keep -> 1
+    1 if keep -> 2
+    0 | 1 | 2 if keep -> 3
+    0 | 1 if keep -> 4
+    1 | 0 if keep -> 5
+    _ -> 6
+  }
+}
+
+/// Two subjects, past an unguarded clause with another Int.
+pub fn both(left: Int, right: Int) -> String {
+  case left, right {
+    0, n if n > 10 -> "large"
+    1, _ -> "one"
+    0, m if m > 10 -> "large again"
+    _, _ -> "other"
+  }
+}
+
+/// A call as the subject.
+pub fn parsed(text: String) -> String {
+  case int.parse(text) {
+    Ok(n) if n > 0 -> "positive"
+    Ok(m) if m > 0 -> "positive again"
+    _ -> "other"
+  }
+}
+
+/// A field access as the subject, and in the guards.
+pub fn check(sensor: Sensor) -> String {
+  case sensor.reading {
+    Valid(value) if value > sensor.limit -> "high"
+    Valid(level) if level > sensor.limit -> "high again"
+    _ -> "fine"
+  }
+}
+
+/// A variable a clause destructured from a parameter as the subject.
+pub fn first(readings: List(Reading), limit: Int) -> String {
+  case readings {
+    [first, ..] ->
+      case first {
+        Valid(value) if value > limit -> "high"
+        Valid(level) if level > limit -> "high again"
+        _ -> "fine"
+      }
+    [] -> "none"
+  }
+}
+
+/// A shorthand label binds the variable a labelled field names otherwise.
+pub fn side(point: Point) -> String {
+  case point {
+    Point(x:, ..) if x > 0 -> "right"
+    Point(x: across, ..) if across > 0 -> "right again"
+    _ -> "left"
+  }
+}
+
+/// String prefixes, past a string the prefix doesn't start.
+pub fn command(line: String, verbose: Bool) -> String {
+  case line {
+    "run " <> task if verbose -> task
+    "stop" -> "stopped"
+    "run " <> job if verbose -> job
+    _ -> line
+  }
+}
+
+/// Strings compare as written, escapes included, as the compiler compares
+/// them: no earlier clause has the text of the repeat.
+pub fn multi_line(input: List(String), text: String) -> String {
+  case input {
+    ["\"", "\"", "\"", ..] -> "end"
+    ["\\", "\n", ..] -> "joined"
+    ["\r\n", ..] if text == "" -> "skipped"
+    ["\n", ..] if text == "" -> "skipped"
+    ["\r\n", ..] if text == "" -> "skipped again"
+    _ -> text
+  }
+}
+
+/// `"\u{61}"` is the string `"a"` is, but the compiler compares them as
+/// written and is silent. The repeat never runs either way.
+pub fn escaped(text: String, verbose: Bool) -> Int {
+  case text {
+    "a" -> 1
+    "\u{61}" if verbose -> 2
+    "\u{61}" if verbose -> 3
+    _ -> 4
+  }
+}
+-- output
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+   ┌─ src/app.gleam:28:5
+   │
+26 │     Valid(value) if value > limit -> "high"
+   │     ----------------------------- this clause matches the same values first
+   ·
+28 │     Valid(level) if level > limit -> "too high"
+   │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 26 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+   ┌─ src/app.gleam:37:5
+   │
+36 │     #(x, 0) | #(0, x) if x > limit -> "one side"
+   │     ------------------------------ this clause matches the same values first
+37 │     #(0, y) | #(y, 0) if y > limit -> "one side again"
+   │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 36 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+   ┌─ src/app.gleam:49:5
+   │
+48 │     0 | 1 | 2 if keep -> 3
+   │     ----------------- this clause matches the same values first
+49 │     0 | 1 if keep -> 4
+   │     ^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 48 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+   ┌─ src/app.gleam:50:5
+   │
+48 │     0 | 1 | 2 if keep -> 3
+   │     ----------------- this clause matches the same values first
+   ·
+50 │     1 | 0 if keep -> 5
+   │     ^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 48 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+   ┌─ src/app.gleam:60:5
+   │
+58 │     0, n if n > 10 -> "large"
+   │     -------------- this clause matches the same values first
+   ·
+60 │     0, m if m > 10 -> "large again"
+   │     ^^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 58 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+   ┌─ src/app.gleam:69:5
+   │
+68 │     Ok(n) if n > 0 -> "positive"
+   │     -------------- this clause matches the same values first
+69 │     Ok(m) if m > 0 -> "positive again"
+   │     ^^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 68 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+   ┌─ src/app.gleam:78:5
+   │
+77 │     Valid(value) if value > sensor.limit -> "high"
+   │     ------------------------------------ this clause matches the same values first
+78 │     Valid(level) if level > sensor.limit -> "high again"
+   │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 77 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+   ┌─ src/app.gleam:89:9
+   │
+88 │         Valid(value) if value > limit -> "high"
+   │         ----------------------------- this clause matches the same values first
+89 │         Valid(level) if level > limit -> "high again"
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 88 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+    ┌─ src/app.gleam:100:5
+    │
+ 99 │     Point(x:, ..) if x > 0 -> "right"
+    │     ---------------------- this clause matches the same values first
+100 │     Point(x: across, ..) if across > 0 -> "right again"
+    │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 99 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+    ┌─ src/app.gleam:110:5
+    │
+108 │     "run " <> task if verbose -> task
+    │     ------------------------- this clause matches the same values first
+    ·
+110 │     "run " <> job if verbose -> job
+    │     ^^^^^^^^^^^^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 108 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+    ┌─ src/app.gleam:123:5
+    │
+121 │     ["\r\n", ..] if text == "" -> "skipped"
+    │     -------------------------- this clause matches the same values first
+    ·
+123 │     ["\r\n", ..] if text == "" -> "skipped again"
+    │     ^^^^^^^^^^^^^^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 121 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+warning[grice_rules/duplicate-guard-clause]: A guarded clause that repeats an earlier one
+    ┌─ src/app.gleam:134:5
+    │
+133 │     "\u{61}" if verbose -> 2
+    │     ------------------- this clause matches the same values first
+134 │     "\u{61}" if verbose -> 3
+    │     ^^^^^^^^^^^^^^^^^^^ this clause never runs
+
+An earlier clause has the same patterns and the same guard. A guard has no
+effects, so on the same values it gives the same answer, and every value
+this clause would match reaches the earlier one first.
+
+Hint: Remove this clause: the clause on line 133 has the same patterns and
+guard, and comes first. If the compiler then can't infer a type, annotate
+it.
+
+12 warnings in 1 module.
+

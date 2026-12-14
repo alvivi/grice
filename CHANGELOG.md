@@ -18,7 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **More simplify rules.** `grice_rules/constant-result-operation` flags an
   operation whose result a constant operand decides, such as `e && False`,
   and `grice_rules/self-assigned-field` a record update field set to the
-  value it already has.
+  value it already has. `grice_rules/duplicate-guard-clause` flags a
+  guarded clause that repeats an earlier one, and
+  `grice_rules/all-clauses-identical` a `case` whose clauses all give the
+  same value.
 
 ## [0.5.0] - 2026-12-01
 

@@ -156,7 +156,8 @@ fn report(
       <> record
       <> "`: where a new record isn't needed, use `"
       <> record
-      <> "`. If the compiler then can't infer a type, annotate it."
+      <> "`. "
+      <> operands.annotate
     False ->
       "Remove `"
       <> label
